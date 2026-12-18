@@ -1,0 +1,57 @@
+BLACK ECHO · 网页试玩版
+========================================
+
+版本：0.1.0
+内容：与 macOS 试玩版相同的流程（矿道苏醒 → 投石探路 → 通过矿门 → “重见天日”）。
+
+【最快运行方式（macOS）】
+
+1. 完整解压压缩包。
+2. 双击 start.command。
+   它会在本机启动一个本地网页服务，并自动用 Chrome（如已安装）或默认浏览器打开。
+3. 游玩期间请保持终端窗口开启；关闭窗口或按 Control-C 可停止。
+   如系统提示“无法打开”，请右键 start.command →“打开”。
+   本机需要可用的 python3（已安装 Xcode 命令行工具或 Homebrew 的 Mac 通常已有）。
+
+【手动启动 / 部署到服务器】
+
+网页版是一个静态站点，必须通过 HTTP(S) 访问，不能直接双击 index.html，
+否则浏览器会因安全限制拒绝加载 WebAssembly 和游戏资源。
+
+在本目录打开终端执行：
+  python3 -m http.server 8000
+然后浏览器访问：
+  http://127.0.0.1:8000/index.html
+
+也可以把本目录整体上传到 GitHub Pages、Cloudflare Pages、Netlify、Vercel
+或任意静态文件服务器，访问其中的 index.html 即可。
+网页版为单线程构建，不需要配置 COOP/COEP 等特殊响应头。
+
+【游玩说明】
+
+- 建议使用桌面版 Chrome（已实测）；其他支持 WebGL 2 的现代浏览器可自行尝试。
+- 操作：
+  A / D 或 ← / →   左右移动
+  空格 / W / ↑      跳跃
+  鼠标左键          投石（按住蓄力）
+  E                 靠近矿门后通过
+  Esc               跳过开场 / 暂停 / 返回
+- 受浏览器自动播放策略影响，通常需要首次点击后才能听到音乐和音效。
+- 当前版本没有触屏操作按钮，主要面向键盘 + 鼠标。
+
+【已验证】
+
+- Chrome 中已实际验证：主菜单、开场、中文显示、移动、投石、矿道场景和结局画面。
+- 已内置中文字体子集（Noto Sans CJK SC），中文不会显示为方框。
+- 业务代码未修改；本目录是从原项目导出的独立网页试玩版。
+
+【第三方资源】
+
+- Godot Engine 4.7.2（MIT License），详见 licenses/Godot-NOTICES.txt。
+- 中文字体子集来自 Noto Sans CJK SC，SIL Open Font License 1.1，
+  详见 licenses/NotoSansCJK-OFL.txt。
+
+【已知说明】
+
+- 浏览器控制台可能出现 Godot WebGL 兼容渲染器的引擎级警告，
+  这是当前 Godot 4.7.2 Web 导出的已知现象；实测不影响当前流程的画面与操作。

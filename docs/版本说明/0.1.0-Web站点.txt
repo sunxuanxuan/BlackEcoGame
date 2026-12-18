@@ -1,0 +1,69 @@
+BLACK ECHO · 网页试玩版（在线部署包）
+========================================
+
+这个包用于上传到网页服务器或静态托管平台，然后把网址发给测试者。
+测试者只需要浏览器，不会遇到 macOS 的“无法验证开发者/是否包含恶意软件”提示。
+
+注意：本包不含 App，也不含 start.command 等可执行启动脚本。
+请勿直接双击 index.html：浏览器会因安全限制拒绝通过 file:// 加载游戏资源。
+也不建议把这个 ZIP 直接发给测试者，请先部署成网址再分享。
+
+【部署方法（任选其一）】
+
+1. Netlify Drop
+   打开 https://app.netlify.com/drop ，把解压后的本文件夹拖进去。部署完成后复制生成的网址。
+
+2. Cloudflare Pages
+   登录 https://pages.cloudflare.com ，选择 Direct Upload，上传本文件夹或本 ZIP。
+
+3. GitHub Pages
+   把本文件夹里的内容提交到仓库，在 Settings → Pages 中启用并选择对应分支。
+
+4. itch.io
+   新建项目，Kind of project 选择 HTML，上传本 ZIP，
+   并勾选“This file will be played in the browser”。
+
+5. 自有服务器
+   将本文件夹内容放到 Web 根目录。请确保 .wasm 文件以 application/wasm 返回，
+   常见静态服务器默认已支持。
+
+本网页版为单线程构建，不需要配置 COOP/COEP 等特殊响应头。
+如托管在子路径下，请访问该子路径下的 index.html。
+
+【本机预览】
+
+在解压后的目录打开终端执行：
+  python3 -m http.server 8000
+然后浏览器访问：
+  http://127.0.0.1:8000/index.html
+
+【游玩说明】
+
+- 建议使用桌面版 Chrome（已实测）；其他支持 WebGL 2 的现代浏览器可自行尝试。
+- 操作：
+  A / D 或 ← / →   左右移动
+  空格 / W / ↑      跳跃
+  鼠标左键          投石（按住蓄力）
+  E                 靠近矿门后通过
+  Esc               跳过开场 / 暂停 / 返回
+- 受浏览器自动播放策略影响，通常需要首次点击后才能听到音乐和音效。
+- 当前版本没有触屏操作按钮，主要面向键盘 + 鼠标。
+
+【已验证】
+
+- Chrome 中已实际验证：主菜单、开场、中文显示、移动、投石、矿道场景和结局画面。
+- 已内置中文字体子集（Noto Sans CJK SC），中文不会显示为方框。
+- 业务代码未修改；本目录是从原项目导出的独立网页试玩版。
+
+【第三方资源】
+
+- Godot Engine 4.7.2（MIT License），详见 licenses/Godot-NOTICES.txt。
+- 中文字体子集来自 Noto Sans CJK SC，SIL Open Font License 1.1，
+  详见 licenses/NotoSansCJK-OFL.txt。
+
+【已知说明】
+
+- 浏览器控制台可能出现 Godot WebGL 兼容渲染器的引擎级警告，
+  这是当前 Godot 4.7.2 Web 导出的已知现象；实测不影响当前流程的画面与操作。
+- 测试者打开的是部署后的 https:// 或 http:// 网址，不会再触发 macOS 对本地
+  App、命令行脚本的 Gatekeeper 验证。
