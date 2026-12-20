@@ -27,5 +27,5 @@ void fragment() {
             alpha *= smoothstep(0.0, width, lateral);
         }
     }
-    COLOR = vec4(vec3(light * charcoal(rock_uv) * (1.0 - 0.52 * gust)), alpha);
+    COLOR = vec4(COLOR.a * vec3(light * charcoal(rock_uv) * shale(rock_uv) * (1.0 - 0.52 * gust)), alpha);
 }

@@ -27,14 +27,23 @@ func run() -> void:
 		root.push_input(click)
 		await scene_changed
 		assert(current_scene.checkpoint.x == 0 and current_scene.miner.waking >= 0)
+		var intro = current_scene.get_child(-1)
 		press_escape()
 		await physics_frame
 		await physics_frame
-		assert(current_scene.miner.waking < 0)
+		assert(current_scene.miner.waking < 0 and not intro.chapter_title.visible)
 		current_scene.checkpoint = Vector2(3500,615)
 		press_escape()
 		await process_frame
 		assert(paused)
+		var focused := root.gui_get_focus_owner() as Button
+		assert(focused != null and focused.text == "继续游戏")
+		for i in 14:
+			await process_frame
+		assert(is_equal_approx(focused.get_parent().get_parent().modulate.a,1.0))
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("/tmp/be-pause.png")
 		press_escape()
 		assert(not paused)
 		press_escape()
@@ -42,5 +51,20 @@ func run() -> void:
 		root.gui_get_focus_owner().get_parent().get_child(1).pressed.emit()
 		await scene_changed
 		assert(not paused and current_scene.name == "Menu")
+	var shortcut := InputEventKey.new()
+	shortcut.keycode = KEY_2
+	shortcut.pressed = true
+	root.push_input(shortcut)
+	await process_frame
+	await process_frame
+	assert(current_scene.name=="Menu" and not current_scene.starting)
+	var accept := InputEventKey.new()
+	accept.keycode = KEY_ENTER
+	accept.pressed = true
+	root.push_input(accept)
+	await scene_changed
+	assert(current_scene.chapter==1 and current_scene.miner.waking>=0)
 	print("Menu restart cycles passed")
+	current_scene.queue_free()
+	await process_frame
 	quit()

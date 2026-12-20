@@ -2,7 +2,7 @@ extends Node2D
 
 @onready var mine = get_parent()
 @onready var player = mine.miner
-var prompt := Label.new()
+var prompt: Label
 var opening := 0.0
 var daylight := ShaderMaterial.new()
 var exit_gate := true
@@ -11,10 +11,10 @@ func _ready() -> void:
 	exit_gate = mine.chapter != 2
 	# Leave a clear stretch of wall between the chapter-2 boundary and the
 	# sealed gallery gate; the player now starts to its right.
-	position = Vector2(10265,1105) if exit_gate else Vector2(11940,800)
-	if mine.chapter == 3:
-		position = mine.machinery.exit_point
-	z_index = -2
+	position = mine.machinery.exit_point if exit_gate else Vector2(11940,800)
+	# Draw the gate behind the strata linework and every echo/contact mark.
+	# Keep it above the glow layer so the doorway still receives the torch light.
+	z_index = -3
 	if exit_gate:
 		material = ShaderMaterial.new()
 		material.shader = preload("res://portal.gdshader")
@@ -22,18 +22,16 @@ func _ready() -> void:
 	else:
 		material = ShaderMaterial.new()
 		material.shader = preload("res://gate_fade.gdshader")
+		material.set_shader_parameter("origin",global_position)
+		return
+	prompt = Label.new()
 	add_child(prompt)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.size = Vector2(460,54)
 	prompt.position = Vector2(-230,-335)
-	prompt.add_theme_font_size_override("font_size",25 if exit_gate else 29)
-	prompt.text = "E   通过矿门" if exit_gate else "第二关　·　废弃矿场"
+	prompt.add_theme_font_size_override("font_size",25)
+	prompt.text = "E   通过矿门"
 	prompt.modulate.a = 0
-	if not exit_gate:
-		var intro := create_tween()
-		intro.tween_property(prompt,"modulate:a",0.9,0.85)
-		intro.tween_interval(1.6)
-		intro.tween_property(prompt,"modulate:a",0.0,0.7)
 
 func nearby() -> bool:
 	return exit_gate and not mine.transitioning and player.is_on_floor() and player.position.distance_to(position)<137
@@ -101,9 +99,8 @@ func draw_portal() -> void:
 # the miner just passed through, now closed and braced from the gallery side.
 # It is a one-way backdrop: no interaction and no bright portal behind it.
 func draw_arrival() -> void:
-	portal_back(1.55)
 	portal_mouth(Color("0a0a0a"))
-	portal_leaves(0.0,1.6)
+	portal_leaves(0.0,1.32)
 	portal_face_grain()
 	portal_braces()
 
@@ -111,30 +108,19 @@ func portal_face_grain() -> void:
 	# Grain for the closed gate face. The first-level exit gets its texture
 	# from the portal shader; this darkened gate needs explicit strokes.
 	var marks := [
-		[Vector2(-68,-176),Vector2(-67,-148)],
 		[Vector2(-65,-120),Vector2(-64,-93)],
-		[Vector2(-67,-58),Vector2(-66,-36)],
 		[Vector2(-43,-198),Vector2(-42,-168)],
-		[Vector2(-37,-128),Vector2(-36,-97)],
 		[Vector2(-42,-84),Vector2(-41,-58)],
-		[Vector2(-14,-209),Vector2(-13,-179)],
-		[Vector2(-18,-108),Vector2(-17,-79)],
 		[Vector2(-9,-58),Vector2(-8,-32)],
 		[Vector2(9,-208),Vector2(10,-178)],
-		[Vector2(16,-134),Vector2(17,-103)],
-		[Vector2(9,-79),Vector2(10,-53)],
-		[Vector2(37,-201),Vector2(38,-173)],
 		[Vector2(42,-120),Vector2(43,-90)],
-		[Vector2(34,-70),Vector2(35,-43)],
-		[Vector2(62,-176),Vector2(63,-151)],
 		[Vector2(66,-123),Vector2(67,-96)],
-		[Vector2(59,-72),Vector2(60,-46)],
 	]
 	for i in marks.size():
 		var a: Vector2 = marks[i][0]
 		var b: Vector2 = marks[i][1]
 		var tone := 0.29+0.025*(i%3)
-		draw_line(a,b,Color(tone,tone,tone,0.9),1.6,true)
+		draw_colored_polygon([a,b+Vector2(1,1),a.lerp(b,0.45)+Vector2(2,0)],Color(tone,tone,tone,0.65))
 
 func portal_braces() -> void:
 	# These braces are only on the gallery side. They make the lost return
@@ -155,12 +141,11 @@ func portal_brace(a: Vector2,b: Vector2,width: float,tone: float,salt: int,edge_
 	draw_line(a-normal,b-normal,Color(edge_tone,edge_tone,edge_tone),2.2,true)
 	draw_line(a+normal,b+normal,Color(0.055,0.055,0.055),2.2,true)
 	var length := a.distance_to(b)
-	for i in 2:
-		var offset := across*width*(0.14+0.18*i)*(1 if i==0 else -1)
-		var start := a+direction*(length*0.12)+offset
-		var finish := b-direction*(length*0.12)+offset
-		var grain_tone := 0.24+0.02*absf(sin(salt*0.1+i))
-		draw_line(start,finish,Color(grain_tone,grain_tone,grain_tone,0.9),1.4,true)
+	var offset := across*width*0.14
+	var start := a+direction*(length*0.12)+offset
+	var finish := b-direction*(length*0.12)+offset
+	var grain_tone := 0.24+0.02*absf(sin(salt*0.1))
+	draw_line(start,finish,Color(grain_tone,grain_tone,grain_tone,0.9),1.4,true)
 	for i in [0.1,0.9]:
 		var bolt := a.lerp(b,i)
 		draw_circle(bolt,2.4,Color(0.4,0.4,0.4))

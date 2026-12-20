@@ -24,7 +24,8 @@ func _draw() -> void:
 	if chapter == 1:
 		for p in [Vector2(-223,645),Vector2(1120,615),Vector2(2030,583),Vector2(3610,620),
 				Vector2(4920,790),Vector2(6210,930),Vector2(6990,1135),Vector2(7830,1470),
-				Vector2(8470,1312),Vector2(9390,1184),Vector2(10075,1129)]:
+				Vector2(8470,1312),Vector2(9390,1184),Vector2(10075,1140),Vector2(10580,1010),Vector2(11010,1010),
+				Vector2(12170,1010),Vector2(12440,1044)]:
 			timber(p,210 if p.y>1300 else 480)
 		# The broken haul line ends over the shaft. Lower gallery keeps the remains.
 		cable(Vector2(6990,767),Vector2(7192,904),27)
@@ -41,9 +42,9 @@ func _draw() -> void:
 		cart(Vector2(1595,541),-0.21)
 		cart(Vector2(4000,860),-0.19)
 		cart(Vector2(6620,880),0.32)
-		cart(Vector2(9655,1195),-0.27)
+		cart(Vector2(9960,1174),-0.27)
 		for p in [Vector2(-140,650),Vector2(1090,625),Vector2(2030,583),Vector2(3010,685),
-				Vector2(6990,1135),Vector2(8050,1127),Vector2(7510,1465),Vector2(8220,1455),Vector2(10375,1105)]:
+				Vector2(6990,1135),Vector2(8050,1127),Vector2(7510,1465),Vector2(8220,1455),Vector2(10485,1010),Vector2(12170,1010),Vector2(12775,1105)]:
 			scree(p,21)
 	else:
 		for p in get_parent().machinery.posts:
@@ -53,8 +54,10 @@ func _draw() -> void:
 			cable(pair[0],pair[1],77)
 		if chapter == 2:
 			helmet(Vector2(12510,800))
-			helmet(Vector2(15820,730))
-			hoist(Vector2(20390,1010))
+			helmet(Vector2(15460,730))
+			hoist(Vector2(18490,1010))
+	# Each pile leaves a local transform behind. Rims use world coordinates.
+	draw_set_transform(Vector2.ZERO)
 	for line in contours:
 		ridge(line[0],line[1])
 
@@ -71,6 +74,14 @@ func ridge(line: Array, roof: bool) -> void:
 			var h := 1.65+0.8*sin(p.x*0.058)+0.7*sin(p.x*0.17)+rng.randf_range(-0.75,0.75)
 			h *= smoothstep(0,3,mini(j,count-j))
 			rim.append(p+Vector2(0,h*(4.0 if roof else -1.0)))
+		# The topmost slivers catch firelight, with gaps at each ledge end.
+		if not roof:
+			for j in range(5,count-4,6):
+				var chip := rim[j+rng.randi_range(-2,2)]
+				var span := rng.randf_range(4,13)
+				var peak := chip + Vector2(span*0.32,-rng.randf_range(2,7))
+				draw_colored_polygon([chip+Vector2(-span,1),peak,chip+Vector2(span,1)],Color.BLACK)
+				draw_line(chip+Vector2(-span,1),peak,Color(1,0.40,0,0.64),1.6,true)
 		var fill := rim.duplicate()
 		var inside := Vector2(0,-4 if roof else 4)
 		fill.append(b+inside)

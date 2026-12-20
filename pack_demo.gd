@@ -12,7 +12,7 @@ func _initialize() -> void:
 		quit(result)
 		return
 	var files := PackedStringArray(["project.godot",".godot/global_script_class_cache.cfg","second.tscn","depths.tscn","machinery.gd","haulage.gd","rail_room.gd","depths.gd","menu.tscn","mine.tscn","ending.tscn",
-		"menu.gd","mine.gd","miner.gd","opening.gd","pause_menu.gd","gate.gd","ending.gd",
+		"menu.gd","mine.gd","miner.gd","opening.gd","chapter_title.gd","pause_menu.gd","gate.gd","ending.gd",
 		"workings.gd","strata.gd","throws.gd","fire.gd","cave.gd"])
 	for file in DirAccess.get_files_at("res://"):
 		if file.get_extension() in ["gdshader","gdshaderinc"]:

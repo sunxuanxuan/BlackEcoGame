@@ -2,6 +2,7 @@ extends CanvasLayer
 
 @onready var miner = get_parent().miner
 var veil := ColorRect.new()
+var chapter_title := preload("res://chapter_title.gd").new(1)
 var caption := Label.new()
 var voice := AudioStreamPlayer.new()
 var elapsed := 0.0
@@ -23,6 +24,8 @@ func _ready() -> void:
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.color = Color.BLACK
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The chapter name sits above the waking miner, separate from the dialogue.
+	add_child(chapter_title)
 	add_child(caption)
 	caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	caption.offset_top = 790
@@ -45,6 +48,7 @@ func _input(event: InputEvent) -> void:
 	if demonstrated and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		demo_finished = true
 	if playing and event.is_action_pressed("ui_cancel"):
+		chapter_title.finish()
 		elapsed = 8.5
 		get_viewport().set_input_as_handled()
 

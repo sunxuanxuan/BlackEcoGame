@@ -17,7 +17,8 @@ var checkpoint := Vector2(0, 640)
 
 const SAFE_DROP := 350.0
 const CHECKPOINTS := [Vector2(1780,530),Vector2(3500,615),Vector2(4200,855),
-	Vector2(4880,785),Vector2(5400,1085),Vector2(6500,875),Vector2(7000,1130),Vector2(7390,1460),Vector2(8880,1115)]
+	Vector2(4880,785),Vector2(5400,1085),Vector2(6500,875),Vector2(7000,1130),Vector2(7390,1460),
+	Vector2(8880,1115),Vector2(10150,1114),Vector2(12260,1005)]
 var last_ground := 640.0
 var deaths := 0
 var blackout := ColorRect.new()
@@ -62,19 +63,24 @@ func build_first() -> void:
 	floor_section([Vector2(2780,685),Vector2(3100,685),Vector2(3400,620),Vector2(3800,620)])
 	# Break up the shafts with traversable inclines.
 	floor_section([Vector2(3750,860),Vector2(4460,860)])
-	floor_section([Vector2(4655,790),Vector2(5110,790)])
+	floor_section([Vector2(4820,790),Vector2(5110,790)])
 	floor_section([Vector2(5060,1090),Vector2(5640,1090)])
 	floor_section([Vector2(5808,980),Vector2(6040,980),Vector2(6380,880),Vector2(6740,880)])
 	floor_section([Vector2(6690,1135),Vector2(7250,1135)])
 	# The far lip doubles as the ceiling of the lower passage.
 	floor_section([Vector2(7200,1465),Vector2(7650,1465),Vector2(8120,1475),
 		Vector2(8210,1460),Vector2(8810,1120),Vector2(9120,1120),
-		Vector2(9440,1195),Vector2(9810,1195),Vector2(10200,1105),Vector2(10600,1105)])
+		Vector2(9440,1195),Vector2(9480,1195)])
+	# Beyond the drawbridge, enter under the first cart. The staging boards
+	# at the far end are the only route back up to the brake.
+	floor_section([Vector2(9880,1195),Vector2(10200,1105),Vector2(10420,1010),
+		Vector2(12350,1010),Vector2(12600,1105),Vector2(13000,1105)])
 	# Shaft beds catch both the miner and stones.
 	for bed in [Rect2(-600,1300,4200,900),Rect2(3600,1760,4900,440)]:
 		rock([bed.position,Vector2(bed.end.x,bed.position.y),bed.end,Vector2(bed.position.x,bed.end.y)]).add_to_group("shaft_bed")
-	var roof := [Vector2(-750,-500),Vector2(10600,-500),Vector2(10600,590),
-		Vector2(10200,545),Vector2(9810,655),Vector2(9500,602),Vector2(9130,490),
+	var roof := [Vector2(-750,-500),Vector2(13000,-500),Vector2(13000,590),
+		Vector2(12600,545),Vector2(12200,478),Vector2(11920,275),
+		Vector2(10750,89),Vector2(10420,320),Vector2(10200,545),Vector2(9810,655),Vector2(9500,602),Vector2(9130,490),
 		Vector2(8870,670),Vector2(8710,864),Vector2(8180,1180),
 		Vector2(7850,1206),Vector2(7480,1200),Vector2(7480,1135),
 		Vector2(7810,1135),Vector2(8100,1125),Vector2(8080,925),
@@ -82,11 +88,14 @@ func build_first() -> void:
 		Vector2(7030,530),Vector2(6540,390),Vector2(5850,458),Vector2(5500,490),
 		Vector2(5040,268),Vector2(4470,310),Vector2(3900,146),Vector2(3260,176),Vector2(2950,98),Vector2(2430,220),Vector2(2120,178),Vector2(1800,54),Vector2(1400,86),Vector2(1050,156),Vector2(720,125),Vector2(530,192),Vector2(400,166),Vector2(184,162),Vector2(85,122),Vector2(-112,157),Vector2(-198,145),Vector2(-376,205),Vector2(-750,208)]
 	rock(roof)
-	dress(roof.slice(2,12),true)
-	dress(roof.slice(12,15),false)
-	dress(roof.slice(17),true)
+	dress(roof.slice(2,16),true)
+	dress(roof.slice(16,19),false)
+	dress(roof.slice(21),true)
 	rock([Vector2(-750,0),Vector2(-408,0),Vector2(-360,315),Vector2(-410,535),Vector2(-325,700),Vector2(-750,710)])
-	rock([Vector2(10430,420),Vector2(10600,420),Vector2(10600,1250),Vector2(10430,1250),Vector2(10450,860),Vector2(10410,720)])
+	rock([Vector2(12830,420),Vector2(13000,420),Vector2(13000,1250),Vector2(12830,1250),Vector2(12850,860),Vector2(12810,720)])
+	machinery = preload("res://first_rigs.gd").new()
+	machinery.build(self)
+	miner.throwing.machinery = machinery
 
 var machinery
 
@@ -132,11 +141,15 @@ func _ready() -> void:
 	blackout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blackout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blackout.color = Color(0,0,0,0)
-	if machinery:
+	if chapter==2:
+		layer.add_child(preload("res://chapter_title.gd").new(chapter))
+	if chapter > 1:
 		blackout.color.a = 1
 		create_tween().tween_property(blackout,"color:a",0.0,1.1)
 	elif "--door" in OS.get_cmdline_user_args() and not get_tree().has_meta("returned_to_menu"):
-		checkpoint = Vector2(10030,1140)
+		checkpoint = Vector2(12575,1090)
+	elif "--first-cart" in OS.get_cmdline_user_args() and not get_tree().has_meta("returned_to_menu"):
+		checkpoint = CHECKPOINTS[9]
 	elif "--junction" in OS.get_cmdline_user_args() and not get_tree().has_meta("returned_to_menu"):
 		checkpoint = CHECKPOINTS[6]
 	elif "--lower-mine" in OS.get_cmdline_user_args() and not get_tree().has_meta("returned_to_menu"):
@@ -159,7 +172,12 @@ func reset() -> void:
 	miner.position = checkpoint
 	miner.grace = 0
 	miner.buffer = 0
-	miner.air = 0
+	miner.washing = false
+	miner.waking = -1
+	miner.wash_clock = 0.0
+	miner.wash_flame = 1.0
+	miner.gust = 0.0
+	miner.reset_feet()
 	miner.velocity = Vector2.ZERO
 	miner.facing = 1
 	miner.turn_phase = 1.0
@@ -171,7 +189,7 @@ func _physics_process(delta: float) -> void:
 	if transitioning:
 		update_light(miner.flame_position())
 		return
-	if miner.waking >= 0:
+	if miner.waking >= 0 and not miner.washing:
 		update_light(miner.flame_position())
 		return
 	if Input.is_key_pressed(KEY_R):
@@ -184,20 +202,21 @@ func _physics_process(delta: float) -> void:
 		miner.throwing.sound(preload("res://audio/deep.wav"),checkpoint,-9,0.64)
 	elif miner.is_on_floor():
 		last_ground = miner.position.y
-		for point in CHECKPOINTS:
-			if point.x >= checkpoint.x and miner.position.x >= point.x and absf(miner.position.y-point.y)<30:
-				checkpoint = point
+		if chapter==1:
+			for point in CHECKPOINTS:
+				if point.x >= checkpoint.x and miner.position.x >= point.x and absf(miner.position.y-point.y)<30:
+					checkpoint = point
 	workings.advance(delta)
 	if machinery:
 		machinery.advance(delta)
 	time += delta
 	var target: Vector2 = miner.position + Vector2(205 * miner.turn,-155)
 	# Leave room below the feet for echoes from lower landings.
-	if machinery:
-		target.x += machinery.focus
-		target.y += 34-machinery.rise
-	else:
-		target.y += 120*smoothstep(3150,3650,miner.position.x)
+	target.x += machinery.focus
+	target.y += 34-machinery.rise
+	if chapter==1:
+		var lower := 120*smoothstep(3150,3650,miner.position.x)
+		target.y += (lower-34)*(1-smoothstep(10150,10550,miner.position.x))
 	target.y = minf(target.y,last_ground+170)
 	if miner.throwing.active():
 		camera.position.x += miner.get_position_delta().x
@@ -215,6 +234,8 @@ func update_light(origin: Vector2) -> void:
 			hearth = light.position
 			heat = light.modulate.a
 	strata.illuminate(origin, (1.0-miner.gust) if miner.lit else 0.0, hearth, heat)
+	for layer in [glow,bounce,haze]:
+		layer.modulate.a = miner.wash_flame
 	glow.visible = miner.lit
 	bounce.visible = miner.lit
 	haze.visible = miner.lit

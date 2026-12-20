@@ -12,6 +12,35 @@ func shot(label: String) -> void:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("/tmp/be-"+label+".png")
 
+func check_landing(mine,deck,at: Vector2,label: String) -> void:
+	mine.checkpoint = at
+	mine.reset()
+	await frames(12)
+	var gallery = mine.machinery
+	deck.fall = 0.90
+	gallery.place(deck)
+	await frames(5)
+	await shot(label+"-fall")
+	for i in 30:
+		if deck.down():
+			break
+		await physics_frame
+	assert(deck.down() and deck.landing < 0.1)
+	var seated: Transform2D = deck.plank.transform
+	await frames(roundi(deck.settle_time*120*0.35))
+	var lift: float = deck.end.y-deck.draw_tip(gallery.elapsed).y
+	assert(lift > 8 and lift < 21 and deck.plank.transform == seated)
+	await shot(label+"-bounce")
+	await frames(roundi(deck.settle_time*120*0.5))
+	var second: float = deck.end.y-deck.draw_tip(gallery.elapsed).y
+	assert(second > 0 and second < lift*0.25)
+	await frames(12)
+	assert(deck.motion()==0 and deck.draw_tip(gallery.elapsed).distance_to(deck.end)<0.01)
+	assert(deck.plank.transform == seated and deck.plank.collision_layer == 1)
+	await shot(label+"-seated")
+	mine.reset()
+	assert(deck.landing==1 and deck.motion()==0)
+
 func run() -> void:
 	change_scene_to_file("res://second.tscn")
 	await scene_changed
@@ -19,9 +48,9 @@ func run() -> void:
 	var gallery = mine.machinery
 	var t = mine.miner.throwing
 	assert(t.echo_style==2, "The default must match preview 3 (charcoal)")
-	var cart = gallery.carts[0]
+	var cart = gallery.cart
 	var tub: Vector2 = cart.start-Vector2(0,98)
-	mine.checkpoint = Vector2(16416,550)
+	mine.checkpoint = cart.start+Vector2(216,50)
 	mine.reset()
 	await frames(160)
 	# Keep the torch and camera fixed for comparison on a slope.
@@ -33,7 +62,7 @@ func run() -> void:
 	assert(gallery.glow(tub)==0 and gallery.light(cart.brake)>0.6 and gallery.patina(cart.brake)<0.13)
 	await shot("cart-idle")
 	# A free-air pulse has no artificial cut at the horizontal axis.
-	var air := Vector2(16550,363)
+	var air: Vector2 = cart.start+Vector2(350,-137)
 	var open = t.ripple(air,1.0)
 	for limit in open.limits:
 		assert(limit>open.reach)
@@ -42,8 +71,8 @@ func run() -> void:
 	assert(t.ring_alpha(1,outer,0)<t.ring_alpha(1,inner,1))
 	assert(t.ring_radius(open.reach,outer)>t.ring_radius(open.reach,inner))
 	# A solid wall between the source and the cart prevents a false reveal.
-	var source := Vector2(16120,402)
-	var barrier = gallery.slab(Vector2(16160,312),Vector2(16160,464),9)
+	var source: Vector2 = cart.start-Vector2(80,98)
+	var barrier = gallery.slab(cart.start-Vector2(40,188),cart.start-Vector2(40,36),9)
 	await frames(2)
 	gallery.flash(source,null)
 	assert(gallery.signals_in_air[-1].limits[0]<40)
@@ -76,6 +105,9 @@ func run() -> void:
 	assert(gallery.contact(Vector2(12980,683),hit.position,hit))
 	await frames(44)
 	await shot("timber-echo")
+	await check_landing(mine,gallery.ramp,Vector2(12980,795),"ramp")
+	await check_landing(mine,gallery.bridge,Vector2(14370,650),"bridge")
+	print("Deck landing checks passed")
 	print("Echo checks passed")
 	mine.queue_free()
 	for i in 24:

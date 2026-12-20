@@ -20,3 +20,22 @@ float charcoal(vec2 p) {
     return 1.0 + 0.14*(cloud-0.5) + 0.09*(rough-0.5) + 0.10*(grain-0.5)
         - smoothstep(0.56,0.87,veins) * (0.06+0.15*rough) * smoothstep(0.27,0.67,cloud);
 }
+
+// Slanted strata. Interpolate on triangles so the edge of each break is
+// angular, while the charcoal grain stays anchored in mine coordinates.
+float fracture(vec2 p) {
+    vec2 a = floor(p);
+    vec2 f = fract(p);
+    float side = f.x > f.y ? soot(a+vec2(1,0)) : soot(a+vec2(0,1));
+    return (1.0-max(f.x,f.y))*soot(a) + abs(f.x-f.y)*side + min(f.x,f.y)*soot(a+1.0);
+}
+
+float shale(vec2 p) {
+    vec2 layers = vec2(p.x - 0.38*p.y, p.y + 0.48*p.x);
+    float block = fracture(layers/vec2(145.0,78.0));
+    float ledge = fracture(layers/vec2(86.0,22.0)+block*2.7);
+    float edge = block + 0.16*(ledge-0.5) + 0.025*(soot(floor(p))-0.5);
+    float face = smoothstep(0.43,0.47,edge) + smoothstep(0.64,0.67,edge);
+    float cut = smoothstep(0.45,0.48,edge) * (1.0-smoothstep(0.48,0.57,edge));
+    return 0.84 + 0.12*face + 0.13*cut + 0.15*(ledge-0.5);
+}

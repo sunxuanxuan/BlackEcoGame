@@ -16,7 +16,7 @@ func run() -> void:
 	root.add_child(mine)
 	var p = mine.miner
 	p.set_physics_process(false)
-	for at in [Vector2(0,649),Vector2(1480,560),Vector2(1540,552),Vector2(1695,534),Vector2(423,646),Vector2(7130,1134),Vector2(7800,1465),Vector2(7970,1125),Vector2(10170,1103),Vector2(2330,648)]:
+	for at in [Vector2(0,649),Vector2(1480,560),Vector2(1540,552),Vector2(1695,534),Vector2(423,646),Vector2(7130,1134),Vector2(7800,1465),Vector2(7970,1125),Vector2(12570,1088),Vector2(2330,648)]:
 		mine.checkpoint = at
 		mine.reset()
 		mine.workings.burning[0] = true

@@ -16,5 +16,5 @@ void fragment() {
     d /= 1.0 - 0.44 * gust;
     float haze = 0.105 * (1.0 - smoothstep(45.0, 378.0, d))
         * (1.0 - 0.85*smoothstep(55.0,192.0,offset.y)) * charcoal(rock_uv);
-    COLOR = vec4(vec3(haze * (1.0 - 0.65 * gust)), 1.0);
+    COLOR = vec4(COLOR.a * vec3(haze * (1.0 - 0.65 * gust)), 1.0);
 }

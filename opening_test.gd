@@ -10,7 +10,12 @@ func run() -> void:
 	var guide = mine.get_child(-1)
 	for i in 1060:
 		await physics_frame
-		if i in [406,830] and DisplayServer.get_name() != "headless":
+		if i==240:
+			assert(guide.chapter_title.text=="第一关　·　坍塌矿道")
+			assert(guide.chapter_title.modulate.a>0.85 and guide.caption.modulate.a==0)
+		if i==830:
+			assert(not guide.chapter_title.visible and guide.caption.modulate.a>0.95)
+		if i in [240,406,830] and DisplayServer.get_name() != "headless":
 			root.get_texture().get_image().save_png("/tmp/intro%d.png"%i)
 	assert(p.guided)
 	var hits := []

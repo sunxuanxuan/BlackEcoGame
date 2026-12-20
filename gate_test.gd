@@ -17,9 +17,14 @@ func run() -> void:
 	var mine = current_scene
 	for i in 12:
 		await physics_frame
+	for child in mine.get_children():
+		if child.get_script() == preload("res://gate.gd"):
+			# The gate sits below the strata linework and the echo/contact
+			# layer so its artwork cannot hide either feedback.
+			assert(child.z_index < mine.miner.throwing.z_index and child.z_index < mine.strata.z_index)
 	press_e()
 	assert(not mine.transitioning)
-	mine.checkpoint = Vector2(10175,1105)
+	mine.checkpoint = mine.machinery.exit_point-Vector2(90,15)
 	mine.reset()
 	for i in 80:
 		await physics_frame
@@ -30,16 +35,35 @@ func run() -> void:
 	assert(mine.transitioning)
 	for i in 150:
 		await physics_frame
+	# Entering keeps the side-on last step; it must not turn to a splayed front
+	# view with the torch overhead.
+	assert(mine.miner.turn > 0.99 and absf(mine.miner.front) < 0.01 and mine.miner.enter_hold > 0.99)
 	if DisplayServer.get_name() != "headless":
 		root.get_texture().get_image().save_png("/tmp/daybreak.png")
 	await scene_changed
 	if not "--demo" in OS.get_cmdline_user_args():
 		assert(current_scene.name=="SecondMine" and current_scene.chapter==2)
-		for i in 120:
+		var title := current_scene.find_child("ChapterTitle",true,false) as Label
+		assert(title!=null and title.text=="第二关　·　废弃矿场")
+		for i in 240:
 			await physics_frame
+		assert(title.modulate.a>0.85 and title.visible)
+		var screen_pos := title.get_global_transform_with_canvas().origin
+		assert(screen_pos==Vector2(720,304))
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("/tmp/entry-gate.png")
+		Input.action_press("ui_right")
+		for i in 60:
+			await physics_frame
+		Input.action_release("ui_right")
+		for i in 140:
+			await physics_frame
+		assert(current_scene.miner.position.x>12180 and title.get_global_transform_with_canvas().origin==screen_pos)
+		assert(title.modulate.a>0.75)
+		for i in 150:
+			await physics_frame
+		assert(not title.visible)
 		print("Gate to haulage gallery passed")
 		quit()
 		return

@@ -70,16 +70,17 @@ func advance(delta: float) -> void:
 	wind_zone = zone
 	for i in hearths.size():
 		var base: Vector2 = hearths[i]
-		if player.position.distance_to(base)<80 and player.is_on_floor():
+		if player.position.distance_to(base)<80 and player.is_on_floor() and not player.washing:
 			if player.lit != burning[i]:
 				player.throwing.sound(FIRE,base,-9,1)
 				burning[i] = true
 				player.lit = true
 			if burning[i] and base.x > mine.checkpoint.x and x >= base.x:
 				mine.checkpoint = base-Vector2(0,5)
-		lights[i].visible = burning[i] and player.position.distance_to(base)<390
 		var distance: float = player.position.distance_to(base)
-		lights[i].modulate.a = 1-smoothstep(235,390,distance)
+		var exposure: float = mine.machinery.hearth_visibility(base) if mine.chapter==3 else 1.0
+		lights[i].visible = burning[i] and distance<390 and exposure>0
+		lights[i].modulate.a = exposure*(1-smoothstep(235,390,distance))
 		if player.lit:
 			lights[i].modulate.a *= 0.64+0.36*smoothstep(80,220,distance)
 		lights[i].scale = Vector2.ONE*(1+0.025*sin(t*7+i)+0.012*sin(t*17))

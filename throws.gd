@@ -1,6 +1,7 @@
 extends Node2D
 
 signal impact(kind: String, point: Vector2)
+const EchoWave = preload("res://echo_wave.gd")
 const CLACK = preload("res://audio/clack.wav")
 const KNOCK = preload("res://audio/knock.wav")
 const DEEP = preload("res://audio/deep.wav")
@@ -41,6 +42,8 @@ func target(point: Vector2) -> void:
 			aim = machinery.assist(point,miner.position+Vector2(0,-118),lerpf(355,1260,charge),aim)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if miner.washing:
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and aiming:
 			cancel()
@@ -173,17 +176,14 @@ func trace_surface(p: Vector2, n: Vector2, direction: Vector2) -> PackedVector2A
 
 # Only solid terrain (layer 1) blocks sound. Cache the first obstruction
 # in every direction once, including the backs of thin walls.
-const ARC_STEPS := 128
-const STEP_ANGLE := TAU / ARC_STEPS
-const DURATION := 0.76
-const SPACING := 0.158
-const ECHO_SHADER := preload("res://echo.gdshader")
-# Matches the three preview choices and the shader's zero-based style index.
-enum EchoStyle { DUST, SOFT, CHARCOAL }
-var echo_style: int = EchoStyle.CHARCOAL
+const ARC_STEPS := EchoWave.ARC_STEPS
+const STEP_ANGLE := EchoWave.STEP_ANGLE
+const DURATION := EchoWave.DURATION
+const SPACING := EchoWave.SPACING
+var echo_style: int = EchoWave.Style.CHARCOAL
 
 func ripple(origin: Vector2,power: float) -> Dictionary:
-	var reach := 46.0+102.0*power
+	var reach := EchoWave.reach(power)
 	var limits := PackedFloat32Array()
 	limits.resize(ARC_STEPS+1)
 	var space := get_world_2d().direct_space_state
@@ -215,10 +215,10 @@ func add_wave(wave: Dictionary) -> void:
 	waves.append(wave)
 
 func ring_radius(reach: float,u: float) -> float:
-	return 3.0+(reach-3.0)*u*(1.46-0.46*u)
+	return EchoWave.ring_radius(reach,u)
 
 func ring_alpha(power: float,u: float,index: int) -> float:
-	return minf(power,1.0)*pow(1.0-u,1.32)*(1.0-0.18*index)*smoothstep(0,0.105,u)
+	return EchoWave.ring_alpha(power,u,index)
 
 func attach_front(wave: Dictionary,mechanical := false) -> void:
 	if DisplayServer.get_name()=="headless":
@@ -230,10 +230,7 @@ func attach_front(wave: Dictionary,mechanical := false) -> void:
 	shape.polygon = points
 	shape.position = wave.p
 	shape.z_index = 2 if mechanical else 0
-	var shader := ShaderMaterial.new()
-	shader.shader = ECHO_SHADER
-	shader.set_shader_parameter("style",echo_style)
-	shape.material = shader
+	shape.material = EchoWave.material(echo_style)
 	add_child(shape)
 	wave.front = shape
 	update_front(wave)
@@ -245,12 +242,7 @@ func update_front(wave: Dictionary) -> void:
 		wave.front.queue_free()
 		wave.erase("front")
 		return
-	var a := clampf(wave.age/DURATION,0,1)
-	var b := clampf((wave.age-SPACING)/DURATION,0,1)
-	var shader: ShaderMaterial = wave.front.material
-	shader.set_shader_parameter("front",Vector2(ring_radius(wave.reach,a),ring_radius(wave.reach,b)))
-	shader.set_shader_parameter("strength",Vector2(ring_alpha(wave.power,a,0),ring_alpha(wave.power,b,1)))
-	shader.set_shader_parameter("age",wave.age)
+	EchoWave.write_front(wave.front.material,wave.reach,wave.power,wave.age)
 
 func strike(p: Vector2,n: Vector2,kind: String,power: float,first: bool) -> void:
 	impact.emit(kind,p)

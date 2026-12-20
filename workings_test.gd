@@ -36,6 +36,14 @@ func run() -> void:
 				assert(p.lit and mine.checkpoint.x == 3160)
 			4250:
 				assert(w.burning[2])
+				# Lower the folded ramp before continuing to the second wind zone.
+				var rigs = mine.machinery
+				for strike in 2:
+					rigs.contact(rigs.RAMP_BRACE,rigs.RAMP_BRACE,{})
+					await physics_frame
+				for frame in 160:
+					await physics_frame
+				assert(rigs.ramp.down())
 			5350:
 				assert(not p.lit)
 			6580:

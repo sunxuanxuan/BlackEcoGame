@@ -8,9 +8,17 @@ var bat_timer := 4.0
 var drops: Array[Dictionary] = []
 var bats: Array[Dictionary] = []
 var music := AudioStreamPlayer.new()
+var dust := Node2D.new()
 
 func _ready() -> void:
 	miner = get_parent().get_node("Miner")
+	# In the depths, even the lit drips must sit behind the sealed rock face.
+	if get_parent().chapter==3:
+		z_index = -2
+	dust.z_as_relative = false
+	dust.z_index = -3
+	dust.draw.connect(draw_dust)
+	add_child(dust)
 	var loop: AudioStreamWAV = preload("res://audio/underground.wav").duplicate()
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_begin = 0
@@ -35,7 +43,7 @@ func sound(stream: AudioStream, at: Vector2, db: float) -> void:
 
 func spawn_event(flock: bool) -> void:
 	var space := get_world_2d().direct_space_state
-	var bounds: Vector2 = Vector2(-285,10330) if get_parent().chapter == 1 else get_parent().machinery.bounds
+	var bounds: Vector2 = get_parent().machinery.bounds
 	var from := Vector2(clampf(miner.position.x+miner.facing*randf_range(65,230),bounds.x,bounds.y),get_parent().last_ground-190)
 	var ray := PhysicsRayQueryParameters2D.create(from,from+Vector2.UP*1050,1,[miner.get_rid()])
 	var roof := space.intersect_ray(ray)
@@ -56,6 +64,9 @@ func spawn_event(flock: bool) -> void:
 			drops.append({"origin":origin,"age":0.0,"floor":ground.position})
 
 func _physics_process(delta: float) -> void:
+	dust.visible = miner.lit
+	if dust.visible:
+		dust.queue_redraw()
 	drip_timer -= delta
 	bat_timer -= delta
 	if drip_timer <= 0:
@@ -76,6 +87,22 @@ func _physics_process(delta: float) -> void:
 		if bat.age > 2.5:
 			bats.erase(bat)
 	queue_redraw()
+
+# Sample a small moving window of a world-space dust field. No emitter
+# state follows the player across a checkpoint or outlives the torch.
+func draw_dust() -> void:
+	var light: Vector2 = miner.flame_position()
+	var cell := Vector2i((light/64).floor())
+	for x in range(cell.x-4,cell.x+5):
+		for y in range(cell.y-4,cell.y+5):
+			var seed_angle := float((x*347+y*773)%997)
+			var phase: float = miner.time*0.64+seed_angle
+			var p := Vector2(x,y)*64+Vector2(31+27*sin(seed_angle),32+30*cos(seed_angle*4.3))
+			p += Vector2(15*sin(phase),21*cos(phase*0.73))
+			var intensity := 1.0-smoothstep(60,192,p.distance_to(light))
+			if intensity > 0:
+				var tone: float = intensity*(0.19+0.13*sin(phase*2.0))*(1.0-miner.gust)
+				dust.draw_circle(p,1.1+0.55*cos(seed_angle),Color(1,1,1,tone),true,-1,true)
 
 func _draw() -> void:
 	for drop in drops:
