@@ -155,7 +155,9 @@ func bridge_tip() -> Vector2:
 	return pivot+closed.rotated(1.13*(1-lower))
 
 func travelling() -> bool:
-	return state in [State.ROLLING,State.RETURNING,State.STOPPED] or (state==State.BROKEN and clock<1.1)
+	# Hold the second impact in view through the watcher's first growl.
+	var impact_hold := 3.95 if heavy else 1.1
+	return state in [State.ROLLING,State.RETURNING,State.STOPPED] or (state==State.BROKEN and clock<impact_hold)
 
 func target(pointer: Vector2) -> Vector2:
 	if state!=State.PARKED:

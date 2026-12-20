@@ -3,16 +3,19 @@ extends Node2D
 const WIND = preload("res://audio/squall.wav")
 const FIRE = preload("res://audio/kindle.wav")
 const PICK = preload("res://audio/pick.wav")
-const ANSWER = preload("res://audio/reply.wav")
+const WatcherEyes = preload("res://watcher_eyes.gd")
 var hearths := [Vector2(1780,535),Vector2(3160,672),Vector2(4200,860),
 	Vector2(6480,880),Vector2(9030,1120)]
 var drafts := [Vector2(2110,3160),Vector2(5010,6480)]
-const WATCHERS := [Vector2(2330,315),Vector2(5300,590),Vector2(7950,805)]
+# World-space clearings above the two wind zones.
+const WATCHERS := [Vector2(3020,244),Vector2(5920,622)]
+const APPROACH := 910.0
+const SIZES := [0.74,0.88]
 var burning := [false,true,false,true,false]
 var lights: Array[Sprite2D] = []
-var answered := [false,false,false]
+var answered := [false,false]
 var watcher := -1
-var delay := 0.0
+var eyes = WatcherEyes.new()
 var pick_time := 8.0
 var wind_zone := -1
 var t := 0.0
@@ -20,7 +23,7 @@ var t := 0.0
 @onready var player = mine.miner
 
 func _ready() -> void:
-	player.throwing.impact.connect(on_impact)
+	eyes.attach_theme(self)
 	z_index = -2
 	if mine.machinery:
 		hearths = mine.machinery.hearths
@@ -50,10 +53,12 @@ func restore(at: Vector2) -> void:
 	wind_zone = -1
 	player.squall = 0
 	watcher = -1
+	eyes.dismiss()
 	queue_redraw()
 
 func advance(delta: float) -> void:
 	t += delta
+	eyes.advance(delta)
 	var x: float = player.position.x
 	var zone := -1
 	player.squall = 0
@@ -84,12 +89,7 @@ func advance(delta: float) -> void:
 		if player.lit:
 			lights[i].modulate.a *= 0.64+0.36*smoothstep(80,220,distance)
 		lights[i].scale = Vector2.ONE*(1+0.025*sin(t*7+i)+0.012*sin(t*17))
-	if watcher >= 0:
-		delay -= delta
-		if delay <= 0 and delay+delta > 0:
-			player.throwing.sound(ANSWER,WATCHERS[watcher],-10,0.87)
-		if delay < -1.6:
-			watcher = -1
+	update_watcher(x)
 	pick_time -= delta
 	if pick_time <= 0 and watcher < 0 and mine.chapter == 1:
 		var side := -1 if randf()<0.5 else 1
@@ -97,16 +97,51 @@ func advance(delta: float) -> void:
 		pick_time = randf_range(19,34)
 	queue_redraw()
 
-func on_impact(_kind: String,point: Vector2) -> void:
-	if mine.chapter != 1 or watcher >= 0:
+func watcher_in_frame(spot: Vector2) -> bool:
+	# Do not spend a one-shot cue outside the camera after a backward throw.
+	var half_view: Vector2 = get_viewport_rect().size * 0.5 / mine.camera.zoom
+	var offset: Vector2 = (spot - mine.camera.position).abs()
+	return offset.x + 78.0 < half_view.x and offset.y + 32.0 < half_view.y
+
+# Distance left before even the outermost stroke could enter a pool of light.
+# Haze extends 378 px and can drift 42 px. Gust shrinks it faster than it
+# shifts. Embers cover a 240 px radius with up to 3.7% flicker expansion.
+const EYE_MARGIN := Vector2(90,57)
+const MIN_GAP := 300.0
+const RETREAT := 100.0
+
+func dark_clearance(spot: Vector2) -> float:
+	var gap: float = spot.x - player.position.x - MIN_GAP
+	if player.lit:
+		var delta: Vector2 = (spot - player.flame_position()).abs() - EYE_MARGIN
+		gap = minf(gap,delta.max(Vector2.ZERO).length() - 420.0)
+	for light in lights:
+		if light.visible and light.modulate.a > 0:
+			var offset := (spot - light.position).abs() - EYE_MARGIN
+			gap = minf(gap,offset.max(Vector2.ZERO).length() - 250.0)
+	return gap
+
+func can_appear(spot: Vector2) -> bool:
+	return watcher_in_frame(spot) and dark_clearance(spot) >= RETREAT
+
+func keep_in_darkness(observer: WatcherEyes) -> void:
+	if observer.is_active():
+		observer.retreat(smoothstep(0.0,RETREAT,dark_clearance(observer.spot)))
+
+func update_watcher(x: float) -> void:
+	if eyes.is_active():
+		keep_in_darkness(eyes)
+		eyes.observe(player.position)
 		return
-	for i in WATCHERS.size():
-		var spot: Vector2 = WATCHERS[i]
-		if not answered[i] and absf(player.position.x-spot.x)<475 and absf(point.x-spot.x)<680 and player.position.y < spot.y+510:
-			answered[i] = true
-			watcher = i
-			delay = 0.74
-			return
+	watcher = -1
+	if mine.chapter == 1:
+		for i in WATCHERS.size():
+			var distance: float = WATCHERS[i].x - x
+			if not answered[i] and distance <= APPROACH and can_appear(WATCHERS[i]):
+				answered[i] = true
+				watcher = i
+				eyes.begin(WATCHERS[i],SIZES[i],i,i)
+				break
 
 const Fire = preload("res://fire.gd")
 
@@ -143,8 +178,4 @@ func _draw() -> void:
 	for i in hearths.size():
 		brazier(i)
 	draw_set_transform(Vector2.ZERO)
-	if watcher >= 0 and delay < -0.22:
-		var alpha := smoothstep(0.22,0.38,-delay)*(1-smoothstep(1.04,1.5,-delay))
-		for side in [-1,1]:
-			var eye: Vector2 = WATCHERS[watcher]+Vector2(10*side,0)
-			draw_line(eye-Vector2(3,-side),eye+Vector2(3,-side),Color(1,1,1,0.76*alpha),3,true)
+	eyes.draw(self)

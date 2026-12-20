@@ -89,7 +89,7 @@ func launch(origin: Vector2, velocity: Vector2) -> void:
 	stones.append({"p":origin,"v":velocity,"age":0.0,"hits":0,"quiet":0.0})
 	sound(TOSS,origin,-15,1)
 
-func sound(clip: AudioStream, point: Vector2, db: float, pitch: float) -> void:
+func sound(clip: AudioStream, point: Vector2, db: float, pitch: float) -> AudioStreamPlayer2D:
 	var voice := AudioStreamPlayer2D.new()
 	voice.stream = clip
 	voice.position = point
@@ -100,6 +100,7 @@ func sound(clip: AudioStream, point: Vector2, db: float, pitch: float) -> void:
 	add_child(voice)
 	voice.finished.connect(voice.queue_free)
 	voice.play()
+	return voice
 
 func tick(delta: float) -> void:
 	if elapsed >= RELEASE and not released:

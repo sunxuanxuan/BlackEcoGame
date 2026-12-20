@@ -3,12 +3,18 @@ extends "res://machinery.gd"
 const RailRoom = preload("res://rail_room.gd")
 const Deck = preload("res://hinge_deck.gd")
 const LiftMesh = preload("res://lift_mesh.gd")
+const WatcherEyes = preload("res://watcher_eyes.gd")
+const WATCH = preload("res://audio/watch.wav")
+const GAZE = preload("res://audio/gaze.wav")
 const bounds := Vector2(11820,18640)
 const hearths := [Vector2(13400,560),Vector2(14040,650),Vector2(15370,730),
 	Vector2(15900,1010),Vector2(18030,1010)]
 const fires := [false,false,true,false,false]
 const drafts := [Vector2(14260,15370)]
 const LIP := Vector2(18660,1010)
+const WELL_EYE := LIP + Vector2(475,268)
+const WELL_DRUM := CALL + Vector2(29,-79)
+const WELL_WHEEL := LIP + Vector2(152,-338)
 const REPLY := [2.1,2.42,3.13]
 const WINCH := Vector2(14086,273)
 const PAWL := WINCH+Vector2(59,19)
@@ -24,6 +30,14 @@ const cables := [[Vector2(12220,458),Vector2(12500,430)],[Vector2(15480,341),Vec
 var prompt := Label.new()
 var answer := -1.0
 var knocks := 0
+var eyes = WatcherEyes.new()
+var crash_pending := false
+var eye_wake := -1.0
+var eye_woke := false
+var eye_winch_look := false
+var eye_lever_look := false
+var eye_closing := false
+var eye_gaze_lock := 0.0
 var lift_echo := 0.0
 const CALL := LIP+Vector2(-307,-124)
 var deck: StaticBody2D
@@ -71,6 +85,7 @@ func build(world) -> void:
 	cart.build(world,self)
 
 func _ready() -> void:
+	eyes.attach_theme(self)
 	z_index = -1
 	prompt.size = Vector2(720,60)
 	prompt.position = LIP+Vector2(-97,-327)
@@ -91,6 +106,14 @@ func restore(at: Vector2) -> void:
 	delayed.clear()
 	answer = -1
 	knocks = 0
+	eyes.dismiss()
+	crash_pending = false
+	eye_wake = -1.0
+	eye_woke = false
+	eye_winch_look = false
+	eye_lever_look = false
+	eye_closing = false
+	eye_gaze_lock = 0.0
 	lift_echo = 0
 	travel = 0
 	released = false
@@ -204,8 +227,27 @@ func indicated_key(pointer: Vector2) -> Vector2:
 		return PAWL
 	return cart.target(pointer)
 
+func wake_at_gate() -> void:
+	# Allow the first shower of splinters to clear. A restored wreck never
+	# goes through the rolling-to-broken transition that arms this cue.
+	if not crash_pending or cart.clock < 0.32:
+		return
+	if cart.clock > 1.6:
+		crash_pending = false
+		return
+	# Prefer the recess high above the track. A miner who ran ahead may
+	# already light it, in which case use the dark side beyond the boards.
+	for offset in [Vector2(-130,-600),Vector2(433,-380),Vector2(570,-400)]:
+		var spot: Vector2 = cart.gate + offset
+		if mine.workings.can_appear(spot):
+			crash_pending = false
+			mine.workings.eyes.begin(spot,1.12,4,WatcherEyes.Encounter.CRASH,cart.point)
+			return
+
 func advance(dt: float) -> void:
 	super.advance(dt)
+	eyes.advance(dt)
+	eye_gaze_lock = maxf(0.0,eye_gaze_lock - dt)
 	lift_echo = maxf(0,lift_echo-dt)
 	for d in [ramp,bridge]:
 		d.shake = maxf(0,d.shake-dt)
@@ -221,7 +263,11 @@ func advance(dt: float) -> void:
 			d.landing = 0.0
 			flash(d.end+Vector2.UP*4,IRON,1.22,0.56,19)
 			flash(d.base+Vector2.UP*4,GRIT,0.65)
+	var rolling := cart.state == RailRoom.State.ROLLING
 	advance_cart(cart,dt)
+	if rolling and cart.state == RailRoom.State.BROKEN:
+		crash_pending = true
+	wake_at_gate()
 	var source := LIP+Vector2(215,275)
 	if answer>=0:
 		answer += dt
@@ -229,19 +275,47 @@ func advance(dt: float) -> void:
 			flash(source+Vector2(0,68),DEEP,1.1,0.72)
 		if knocks<REPLY.size() and answer>=REPLY[knocks]:
 			flash(source,KNOCK,0.95,0.75+0.08*knocks)
+			if knocks==0:
+				eyes.begin(WELL_EYE,1.22,7)
+			elif knocks==1:
+				eyes.crack()
+			else:
+				eyes.open_for(miner.position)
+				eye_wake = answer + WatcherEyes.OPEN_TIME
 			knocks += 1
 			if knocks==3:
 				after(0.83,LIP+Vector2(149,-338),WHEEL,0.67,0.74)
 				after(1.21,CALL,IRON,0.94,0.72)
+		if eye_wake>=0 and answer>=eye_wake and not eye_woke:
+			eye_woke = true
+			toss.sound(WATCH,WELL_EYE,-15,1.0)
+		if eye_woke and not eye_winch_look and answer>=3.86:
+			eye_winch_look = true
+			eyes.aim_at(WELL_WHEEL)
+			toss.sound(GAZE,WELL_EYE,-20,1.0)
+			eye_gaze_lock = 0.35
+		if released and eye_winch_look and not eye_lever_look and answer>=4.41:
+			eye_lever_look = true
+			eyes.aim_at(WELL_DRUM + (CALL-WELL_DRUM).rotated(1.17))
+			if eye_gaze_lock<=0.0:
+				toss.sound(GAZE,WELL_EYE,-20,1.0)
+				eye_gaze_lock = 0.35
 	if released and answer>=4.64 and travel<1:
 		if travel==0:
 			toss.sound(PULLEY,LIP,-7,0.7)
+			if not eye_closing:
+				eye_closing = true
+				eyes.start_closing()
 		travel = minf(1,travel+dt/2.24)
 		cage_y = 627*(1-smoothstep(0,1,travel))
 		if travel==1:
 			deck.collision_layer = 1
 			rail_stop.collision_layer = 1
 			flash(LIP+Vector2(39,-4),IRON,0.92,0.71,6)
+	if answer>=6.4 and not eye_closing:
+		eye_closing = true
+		eyes.start_closing()
+	mine.workings.keep_in_darkness(eyes)
 	var offset: Vector2 = miner.position-LIP
 	prompt.visible = travel==1 and offset.x>21 and offset.x<286 and absf(offset.y)<6 and miner.is_on_floor()
 	prompt.text = "E    下井"
@@ -290,6 +364,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if visible_at(LIP):
 		draw_lift()
+		eyes.draw(self)
 	draw_signals()
 
 # Reserve white for the struck surface or moving part. Broad contours stay grey.
@@ -402,7 +477,7 @@ func draw_lift() -> void:
 	var a := maxf(smoothstep(0,1,lift_echo)*0.68,0.76 if moving else 0.0)
 	var base := LIP+Vector2(152,cage_y)
 	var axle := LIP+Vector2(152,-338)
-	var drum := CALL+Vector2(29,-79)
+	var drum := WELL_DRUM
 	var reply := smoothstep(3.8,4.5,answer)*(1-smoothstep(5.5,7.4,answer))
 	var brake := maxf(maxf(shade(CALL),a*0.63),maxf(reply,glow(drum)))
 	timber(drum-Vector2(0,173),drum+Vector2(0,186),27,maxf(a*0.38,brake*0.72))
@@ -431,9 +506,6 @@ func draw_lift() -> void:
 	if answer<0:
 		var t := fposmod(elapsed,3.3)
 		draw_circle(LIP+Vector2(27+63*t,163*t*t),3.6,ink(a*(1-smoothstep(0.6,1.48,t))))
-	elif answer>3.3 and travel==0:
-		for x in [208,223]:
-			draw_line(LIP+Vector2(x,251),LIP+Vector2(x+5,250),ink(smoothstep(3.3,3.65,answer)*(1-smoothstep(4.21,4.82,answer))),3,true)
 
 func draw_cage_front(ci: CanvasItem) -> void:
 	if closure<=0.0:

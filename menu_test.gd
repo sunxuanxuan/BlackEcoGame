@@ -11,6 +11,17 @@ func press_escape() -> void:
 	event.pressed = false
 	root.push_input(event)
 
+func press_numbers() -> void:
+	for key in range(KEY_1, KEY_5 + 1):
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = true
+		root.push_input(event)
+		event.pressed = false
+		root.push_input(event)
+	await process_frame
+	await process_frame
+
 func run() -> void:
 	change_scene_to_file("res://menu.tscn")
 	await scene_changed
@@ -51,12 +62,7 @@ func run() -> void:
 		root.gui_get_focus_owner().get_parent().get_child(1).pressed.emit()
 		await scene_changed
 		assert(not paused and current_scene.name == "Menu")
-	var shortcut := InputEventKey.new()
-	shortcut.keycode = KEY_2
-	shortcut.pressed = true
-	root.push_input(shortcut)
-	await process_frame
-	await process_frame
+	await press_numbers()
 	assert(current_scene.name=="Menu" and not current_scene.starting)
 	var accept := InputEventKey.new()
 	accept.keycode = KEY_ENTER
@@ -64,6 +70,19 @@ func run() -> void:
 	root.push_input(accept)
 	await scene_changed
 	assert(current_scene.chapter==1 and current_scene.miner.waking>=0)
+	for scene in ["mine", "second", "depths", "spill_preview"]:
+		if scene != "mine":
+			change_scene_to_file("res://"+scene+".tscn")
+			await scene_changed
+			await process_frame
+			await process_frame
+		var world = current_scene
+		var checkpoint: Vector2 = world.checkpoint
+		var start: Vector2 = world.miner.position
+		await press_numbers()
+		assert(current_scene == world and world.checkpoint == checkpoint)
+		assert(absf(world.miner.position.x - start.x) < 1.0)
+	print("Number keys do not skip chapters or checkpoints")
 	print("Menu restart cycles passed")
 	current_scene.queue_free()
 	await process_frame

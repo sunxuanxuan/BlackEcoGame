@@ -1,5 +1,7 @@
 extends Node2D
 
+signal checkpoint_restored
+
 @onready var miner = $Miner
 @onready var camera = $Camera
 var fill := ShaderMaterial.new()
@@ -184,6 +186,7 @@ func reset() -> void:
 	miner.update_turn(0.0)
 	camera.position = checkpoint + Vector2(205,-155)
 	camera.reset_smoothing()
+	checkpoint_restored.emit()
 
 func _physics_process(delta: float) -> void:
 	if transitioning:

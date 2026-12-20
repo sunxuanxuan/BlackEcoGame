@@ -1,5 +1,7 @@
 extends SceneTree
 
+const WatcherEyes = preload("res://watcher_eyes.gd")
+
 var world
 var p
 var gallery
@@ -55,6 +57,12 @@ func shot(label: String) -> void:
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("/tmp/be-"+label+".png")
+
+func has_voice(who: Node,file_name: String) -> bool:
+	for child in who.get_children():
+		if child is AudioStreamPlayer2D and child.stream and child.stream.resource_path.get_file() == file_name:
+			return true
+	return false
 
 func run() -> void:
 	if not "--depths" in OS.get_cmdline_user_args():
@@ -117,6 +125,8 @@ func aim_at(target: Vector2,wait := 118) -> void:
 	await frames(wait)
 
 func crash_run(c) -> void:
+	var observer = world.workings.eyes
+	check(not observer.is_active() and not observer.theme_player.playing,"no wake on wrong track or counterweight")
 	await aim_at(c.brake,1)
 	for i in 700:
 		await physics_frame
@@ -125,6 +135,7 @@ func crash_run(c) -> void:
 	check(c.state==c.State.BROKEN and c.wall.collision_layer==0,"gate opens")
 	check(not c.wreck.visible and not c.debris.is_empty(),"boards detach before cart lands")
 	await frames(28)
+	check(not observer.is_active(),"impact precedes watcher")
 	var reach := 0.0
 	var above_ground := true
 	for part in c.debris:
@@ -137,6 +148,20 @@ func crash_run(c) -> void:
 	await shot("rebound"+str(c.x0))
 	await frames(90)
 	check(c.wreck.visible and c.debris.is_empty(),"wreck remains after debris fades")
+	if not c.heavy:
+		check(not observer.is_active() and not observer.theme_player.playing,"first cart does not wake watcher")
+		return
+	check(observer.is_awake() and observer.goal_look.y > 0.9 and observer.goal_look.x > 0,
+		"watcher looks down at broken boards")
+	check(observer.theme_player.playing and observer.theme_player.stream.resource_path.get_file()=="watch_crash.wav",
+		"gate crash wakes the growl score")
+	await shot("crash-watch")
+	await frames(52)
+	check(observer.goal_look.x < -0.9 and world.workings.can_appear(observer.spot),"gaze turns to miner in darkness")
+	await frames(245)
+	check(observer.tension > 0.9 and observer.blinks_seen == 1 and world.workings.watcher_in_frame(observer.spot),
+		"growl follows blink within cart camera")
+	await shot("crash-growl")
 
 func exercise_room(c,already_at_room := false) -> void:
 	var x: float = c.x0
@@ -269,6 +294,7 @@ func haulage() -> void:
 	await frames(140)
 	Input.action_release("ui_right")
 	await frames(75)
+	check(not world.workings.eyes.is_active(),"no watcher at bridge pit")
 	check(world.deaths==1 and gallery.ramp.down() and not gallery.bridge.down(),"pit reset")
 	await move_to(14370)
 	await shoot(-48,1.0,139)
@@ -279,6 +305,10 @@ func haulage() -> void:
 	await frames(218)
 	check(gallery.bridge.down(),"winch release")
 	if failures: return
+	await move_to(14620)
+	await frames(102)
+	check(not world.workings.eyes.is_active() and not world.workings.eyes.theme_player.playing,
+		"settled bridge stays quiet")
 	await move_to(15977)
 	check(p.lit and world.checkpoint.x==15900,"fire restored")
 	var second = gallery.cart
@@ -300,6 +330,7 @@ func haulage() -> void:
 	check(world.checkpoint.x==18030,"checkpoint past second gate")
 	world.reset()
 	await frames(42)
+	check(not gallery.crash_pending and not world.workings.eyes.is_active() and not world.workings.eyes.theme_player.playing,"restored gate remains quiet")
 	check(second.state==second.State.BROKEN and second.wall.collision_layer==0 and second.wreck.visible and second.debris.is_empty(),
 		"cleared gate restores without replay")
 	await hop_to(18540,18130)
@@ -307,14 +338,34 @@ func haulage() -> void:
 	check(not gallery.contact(gallery.CALL-Vector2(12,0),gallery.CALL+Vector2(12,0),{}) and not gallery.released,
 		"lift handle inert before the well replies")
 	await shoot(23,0.27,540)
+	check(gallery.eyes.state==WatcherEyes.State.OPEN and gallery.eyes.is_awake() and gallery.knocks==3,"well eyes fully open on the third reply")
+	var miner_gaze: Vector2 = gallery.eyes.goal_look
+	check(has_voice(p.throwing,"watch.wav"),"watcher breath accompanies the opened eyes")
+	check(gallery.eyes.theme_player.playing and gallery.eyes.theme_player.volume_db > -35.0
+		and gallery.eyes.theme_player.stream.resource_path.get_file()=="watcher_theme.wav",
+		"an uneasy low theme rises with the watcher")
 	await shot("eyes")
 	await frames(225)
+	check(gallery.eyes.is_awake() and gallery.eye_winch_look and gallery.eyes.goal_look.y < -0.9 and gallery.eyes.goal_look.x < -0.7 and gallery.eyes.blinks_seen >= 1,
+		"watcher glances up at the hoist wheel and blinks")
+	var wheel_gaze: Vector2 = gallery.eyes.goal_look
+	check(wheel_gaze.y < miner_gaze.y - 0.35,"well eyes lift from the miner to the wheel")
+	await shot("eyes-winch")
 	check(gallery.knocks==3 and not gallery.prompt.visible and gallery.deck.collision_layer==0,"three replies before boarding")
 	check(gallery.indicated_key(gallery.CALL)==gallery.CALL,"lift handle unlocked after three replies")
 	await aim_at(gallery.CALL,202)
+	check(gallery.eye_lever_look and gallery.eye_closing and gallery.released and gallery.travel > 0.0,
+		"watcher follows the lever and withdraws as the cage wakes")
+	check(gallery.eyes.goal_look.y > wheel_gaze.y + 0.15,"well eyes lower toward the released lever")
 	await shot("cage-up")
 	await frames(200)
 	check(gallery.travel==1 and gallery.deck.collision_layer==1 and not gallery.prompt.visible,"cage docked, boarding required")
+	check(not gallery.eyes.is_active(),"watcher is gone before the cage docks")
+	for frame in 200:
+		await physics_frame
+		if not gallery.eyes.theme_player.playing:
+			break
+	check(not gallery.eyes.theme_player.playing,"watcher theme dies away with the eyes")
 	await move_to(18812)
 	check(gallery.prompt.visible,"enter the cage")
 	await shot("lift")

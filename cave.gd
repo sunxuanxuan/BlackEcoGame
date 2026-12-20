@@ -9,6 +9,9 @@ var drops: Array[Dictionary] = []
 var bats: Array[Dictionary] = []
 var music := AudioStreamPlayer.new()
 var dust := Node2D.new()
+const Rat = preload("res://cave_rat.gd")
+var rat = Rat.new()
+var wildlife: Node2D
 
 func _ready() -> void:
 	miner = get_parent().get_node("Miner")
@@ -19,6 +22,11 @@ func _ready() -> void:
 	dust.z_index = -3
 	dust.draw.connect(draw_dust)
 	add_child(dust)
+	add_child(rat)
+	get_parent().checkpoint_restored.connect(rat.reset)
+	if get_parent().chapter <= 2:
+		wildlife = preload("res://wildlife.gd").new()
+		add_child(wildlife)
 	var loop: AudioStreamWAV = preload("res://audio/underground.wav").duplicate()
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_begin = 0
@@ -67,8 +75,13 @@ func _physics_process(delta: float) -> void:
 	dust.visible = miner.lit
 	if dust.visible:
 		dust.queue_redraw()
-	drip_timer -= delta
-	bat_timer -= delta
+	# Keep incidental wings and drops out of the watcher's quiet passages.
+	var observer = get_parent().workings.eyes
+	if observer.theme_mix <= 0.0:
+		drip_timer -= delta
+		bat_timer -= delta
+	if observer.encounter == observer.Encounter.CRASH and not get_parent().transitioning:
+		music.volume_db = -24.0 - 3.0 * observer.tension
 	if drip_timer <= 0:
 		spawn_event(false)
 		drip_timer = randf_range(2.3,6.8)
