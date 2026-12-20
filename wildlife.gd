@@ -4,7 +4,7 @@ extends Node2D
 # Check the struck surface too: a stone crossing a shelter cannot wake it.
 const ROOSTS := {
 	1: [Rect2(1110,20,600,160), Rect2(3220,95,500,130), Rect2(8060,700,80,244)],
-	2: [Rect2(11890,190,565,150), Rect2(13170,550,45,66), Rect2(13300,65,560,270), Rect2(15410,270,530,215)]
+	2: [Rect2(13170,550,45,66), Rect2(13300,65,560,270), Rect2(15410,270,530,215)]
 }
 const WINGS = preload("res://audio/wings.wav")
 @onready var cave = get_parent()

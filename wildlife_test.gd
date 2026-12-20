@@ -26,7 +26,7 @@ func run() -> void:
 		var cave = world.get_child(-1)
 		var wildlife = cave.wildlife
 		var toss = world.miner.throwing
-		var start := Vector2(1200,580) if chapter == 1 else Vector2(12060,795)
+		var start := Vector2(1200,580) if chapter == 1 else Vector2(8120,795)
 		world.checkpoint = start
 		world.reset()
 		cave.bat_timer = 60
@@ -47,10 +47,21 @@ func run() -> void:
 		check(not cave.rat.visible and wildlife.resting.is_empty(),"ground impacts stay quiet")
 		check(not wildlife.wing_sound.playing and wildlife.sound_delay <= 0,"no ground cue")
 		toss.launch(hand,Vector2(0,-1260))
-		for i in 95:
-			await physics_frame
-			if not wildlife.flock.is_empty():
-				break
+		if chapter == 1:
+			for i in 95:
+				await physics_frame
+				if not wildlife.flock.is_empty():
+					break
+		else:
+			# The new handover hall is a quiet stretch: its rock roof has no roost.
+			await frames(95)
+			check(wildlife.flock.is_empty() and wildlife.resting.is_empty() and wildlife.sound_delay <= 0,
+				"handover hall roof stays quiet")
+			world.checkpoint = Vector2(13290,555)
+			world.reset()
+			await frames(230)
+			toss.impact.emit("ceiling",Vector2(13420,180))
+			await frames(30)
 		check(wildlife.flock.size() >= 7 and wildlife.wing_sound.stream == wildlife.WINGS,"roof flock")
 		await frames(62)
 		await shot("bats-"+str(chapter))

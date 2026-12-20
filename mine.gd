@@ -100,6 +100,8 @@ func build_first() -> void:
 	miner.throwing.machinery = machinery
 
 var machinery
+var hall
+var descent
 
 func build_gallery() -> void:
 	if chapter == 2:
@@ -134,6 +136,15 @@ func _ready() -> void:
 	miner.throwing.z_index = -2
 	add_child(strata)
 	add_child(workings)
+	if chapter == 2:
+		# Add the hall before throwing so its z=-2 ink draws first, below echo rings
+		# and the white surface trace. Solid ground still covers anything at y>800.
+		hall = preload("res://handover_hall.gd").new()
+		add_child(hall)
+		# The second mural sits at the old Haulage shaft. It shares the hall's ink
+		# material, and its own wall torches fill the remaining shader slots.
+		descent = preload("res://descent_mural.gd").new()
+		add_child(descent)
 	add_child(miner.throwing)
 	if machinery:
 		add_child(machinery)
@@ -212,6 +223,10 @@ func _physics_process(delta: float) -> void:
 	workings.advance(delta)
 	if machinery:
 		machinery.advance(delta)
+	if hall:
+		hall.advance(delta)
+	if descent:
+		descent.advance(delta)
 	time += delta
 	var target: Vector2 = miner.position + Vector2(205 * miner.turn,-155)
 	# Leave room below the feet for echoes from lower landings.
@@ -236,7 +251,12 @@ func update_light(origin: Vector2) -> void:
 		if light.visible and light.modulate.a > heat:
 			hearth = light.position
 			heat = light.modulate.a
-	strata.illuminate(origin, (1.0-miner.gust) if miner.lit else 0.0, hearth, heat)
+	var hall_lights: Array = []
+	if hall:
+		hall_lights.append_array(hall.sconce_lights())
+	if descent:
+		hall_lights.append_array(descent.sconce_lights())
+	strata.illuminate(origin, (1.0-miner.gust) if miner.lit else 0.0, hearth, heat, hall_lights)
 	for layer in [glow,bounce,haze]:
 		layer.modulate.a = miner.wash_flame
 	glow.visible = miner.lit

@@ -43,6 +43,11 @@ func run() -> void:
 	await scene_changed
 	if not "--demo" in OS.get_cmdline_user_args():
 		assert(current_scene.name=="SecondMine" and current_scene.chapter==2)
+		var entry=null
+		for child in current_scene.get_children():
+			if child.get_script()==preload("res://gate.gd"):
+				entry=child
+		assert(entry!=null and entry.position==Vector2(8000,800) and current_scene.checkpoint.x==8120)
 		var title := current_scene.find_child("ChapterTitle",true,false) as Label
 		assert(title!=null and title.text=="第二关　·　废弃矿场")
 		for i in 240:
@@ -59,7 +64,7 @@ func run() -> void:
 		Input.action_release("ui_right")
 		for i in 140:
 			await physics_frame
-		assert(current_scene.miner.position.x>12180 and title.get_global_transform_with_canvas().origin==screen_pos)
+		assert(current_scene.miner.position.x>8240 and title.get_global_transform_with_canvas().origin==screen_pos)
 		assert(title.modulate.a>0.75)
 		for i in 150:
 			await physics_frame

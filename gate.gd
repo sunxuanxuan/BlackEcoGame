@@ -11,7 +11,7 @@ func _ready() -> void:
 	exit_gate = mine.chapter != 2
 	# Leave a clear stretch of wall between the chapter-2 boundary and the
 	# sealed gallery gate; the player now starts to its right.
-	position = mine.machinery.exit_point if exit_gate else Vector2(11940,800)
+	position = mine.machinery.exit_point if exit_gate else Vector2(8000,800)
 	# Draw the gate behind the strata linework and every echo/contact mark.
 	# Keep it above the glow layer so the doorway still receives the torch light.
 	z_index = -3

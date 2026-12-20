@@ -1,3 +1,4 @@
 .godot/
 dist/
 .DS_Store
+.dsh/

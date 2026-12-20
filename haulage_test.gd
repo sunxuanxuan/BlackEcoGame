@@ -126,10 +126,14 @@ func aim_at(target: Vector2,wait := 118) -> void:
 
 func crash_run(c) -> void:
 	var observer = world.workings.eyes
+	var mural_leaked := false
 	check(not observer.is_active() and not observer.theme_player.playing,"no wake on wrong track or counterweight")
 	await aim_at(c.brake,1)
 	for i in 700:
 		await physics_frame
+		if c.heavy and c.state!=c.State.BROKEN and (
+			world.descent.visible or not world.descent.sconce_lights().is_empty()):
+			mural_leaked = true
 		if c.state==c.State.BROKEN:
 			break
 	check(c.state==c.State.BROKEN and c.wall.collision_layer==0,"gate opens")
@@ -151,6 +155,9 @@ func crash_run(c) -> void:
 	if not c.heavy:
 		check(not observer.is_active() and not observer.theme_player.playing,"first cart does not wake watcher")
 		return
+	check(not mural_leaked,"timber gate hides the second mural and all four lights until it breaks")
+	check(world.descent.visible and world.descent.sconce_lights().size()==4,
+		"breaking the loaded cart reveals the mural and its rock lighting together")
 	check(observer.is_awake() and observer.goal_look.y > 0.9 and observer.goal_look.x > 0,
 		"watcher looks down at broken boards")
 	check(observer.theme_player.playing and observer.theme_player.stream.resource_path.get_file()=="watch_crash.wav",
@@ -165,6 +172,9 @@ func crash_run(c) -> void:
 
 func exercise_room(c,already_at_room := false) -> void:
 	var x: float = c.x0
+	if c.heavy:
+		check(not world.descent.visible and world.descent.sconce_lights().is_empty(),
+			"loaded cart barrier hides mural before the collision test")
 	if not already_at_room:
 		await move_to(x+1020)
 	await shoot(0,0.7,132)
@@ -265,11 +275,34 @@ func first_cart() -> void:
 	p = world.miner
 	gallery = world.machinery
 	check(world.name=="SecondMine","walk from first cart into the second chapter")
+	check(world.hall.get_index()<p.throwing.get_index() and world.hall._front.z_index==-2,
+		"hall ink sits below throw echoes and the white surface trace")
+	check(world.hall._mural.position.x==-975.0 and world.hall._mural.get_index()<world.hall._back.get_index()
+		and world.checkpoint==Vector2(8120,795),
+		"mural moved left by 975 while the gate and spawn stayed put")
+	check(world.hall.get_index()<world.descent.get_index()
+		and world.descent.get_index()<p.throwing.get_index() and world.descent._wall.z_index==-2
+		and world.descent._front.z_index==-2
+		and world.descent._front.get_index()>world.descent._wall.get_index(),
+		"second mural and its front wreckage sit below throw echoes and the white surface trace")
+	check(world.descent.TORCHES.size()==4 and not world.descent.visible
+		and world.descent.sconce_lights().is_empty(),
+		"second mural and all four sconce lights stay hidden behind the unbroken gate")
+	var mural_left: float = world.hall._mural.position.x + 9570.0
+	var mural_right: float = world.hall._mural.position.x + 10455.0
+	check(is_equal_approx(mural_left - world.checkpoint.x, 475.0)
+		and is_equal_approx(gallery.FIRST_PIT.x - mural_right, 1177.5),
+		"the empty gaps between spawn, mural and first pit are half as wide")
+	check(world.hall.WRECK_SHIFT == -1220.0
+		and 11668.0 + world.hall.WRECK_SHIFT < gallery.FIRST_PIT.x,
+		"the broken hoist, cart and loose wreckage sit before the pit")
 
 func haulage() -> void:
 	await frames(36)
 	await frames(90)
 	await shot("start")
+	await move_to(9900)
+	await hop_to(12260,10630)
 	await hop_to(13010,12270)
 	await shoot(0,0.45,116)
 	check(gallery.glow(gallery.ramp.base)>0 and gallery.glow(gallery.BRACE)==0,"wall echoes only at hinge")
@@ -324,16 +357,20 @@ func haulage() -> void:
 	await frames(42)
 	check(gallery.delayed.is_empty() and gallery.pulses.is_empty() and second.press==0 and second.state==second.State.PARKED and not second.latched and not second.side,"checkpoint reconstruction")
 	check(not second.wreck.visible,"restore only cleared wrecks")
+	check(not world.descent.visible and world.descent.sconce_lights().is_empty(),
+		"reset to an earlier checkpoint closes the mural and withdraws its lighting")
 	await hop_to(second.x0+1020,16080)
 	await exercise_room(second,true)
-	await hop_to(18540,18130)
-	check(world.checkpoint.x==18030,"checkpoint past second gate")
+	await hop_to(19340,18930)
+	check(world.checkpoint.x==18890,"checkpoint past second gate")
 	world.reset()
 	await frames(42)
 	check(not gallery.crash_pending and not world.workings.eyes.is_active() and not world.workings.eyes.theme_player.playing,"restored gate remains quiet")
 	check(second.state==second.State.BROKEN and second.wall.collision_layer==0 and second.wreck.visible and second.debris.is_empty(),
 		"cleared gate restores without replay")
-	await hop_to(18540,18130)
+	check(world.descent.visible and world.descent.sconce_lights().size()==4,
+		"restoring a cleared gate keeps the mural and its lighting open")
+	await hop_to(19340,18930)
 	check(gallery.indicated_key(gallery.CALL)==Vector2.ZERO,"lift handle not assisted before the well replies")
 	check(not gallery.contact(gallery.CALL-Vector2(12,0),gallery.CALL+Vector2(12,0),{}) and not gallery.released,
 		"lift handle inert before the well replies")
@@ -366,7 +403,7 @@ func haulage() -> void:
 		if not gallery.eyes.theme_player.playing:
 			break
 	check(not gallery.eyes.theme_player.playing,"watcher theme dies away with the eyes")
-	await move_to(18812)
+	await move_to(19612)
 	check(gallery.prompt.visible,"enter the cage")
 	await shot("lift")
 

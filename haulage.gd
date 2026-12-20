@@ -6,12 +6,13 @@ const LiftMesh = preload("res://lift_mesh.gd")
 const WatcherEyes = preload("res://watcher_eyes.gd")
 const WATCH = preload("res://audio/watch.wav")
 const GAZE = preload("res://audio/gaze.wav")
-const bounds := Vector2(11820,18640)
+const bounds := Vector2(7700,20260)
 const hearths := [Vector2(13400,560),Vector2(14040,650),Vector2(15370,730),
-	Vector2(15900,1010),Vector2(18030,1010)]
+	Vector2(15900,1010),Vector2(18890,1010)]
 const fires := [false,false,true,false,false]
 const drafts := [Vector2(14260,15370)]
-const LIP := Vector2(18660,1010)
+const FIRST_PIT := Vector2(10657.5,10837.5)
+const LIP := Vector2(19460,1010)
 const WELL_EYE := LIP + Vector2(475,268)
 const WELL_DRUM := CALL + Vector2(29,-79)
 const WELL_WHEEL := LIP + Vector2(152,-338)
@@ -23,9 +24,9 @@ const SEAT := Vector2(14500,650)
 const BRACE := Vector2(12602,591)
 const posts := [Vector2(12220,800),Vector2(12500,800),Vector2(13500,560),Vector2(14090,650),
 	Vector2(15480,730),Vector2(15980,1010),Vector2(16880,1010),
-	Vector2(18080,1010),Vector2(18540,1010)]
+	Vector2(18880,1010),Vector2(19340,1010)]
 const cables := [[Vector2(12220,458),Vector2(12500,430)],[Vector2(15480,341),Vector2(15980,666)],
-	[Vector2(18080,635),Vector2(18540,539)]]
+	[Vector2(18880,635),Vector2(19340,539)]]
 
 var prompt := Label.new()
 var answer := -1.0
@@ -57,24 +58,29 @@ var bridge := Deck.new(Vector2(15100,730),SEAT,1.14,0.029,0.38)
 func build(world) -> void:
 	# Start just to the right of the sealed gate, leaving its soft surround
 	# clear of both the left boundary and the miner's spawn point.
-	world.checkpoint = Vector2(12060,795)
-	world.floor_section([Vector2(11600,800),Vector2(12310,800)])
-	world.floor_section([Vector2(12490,800),Vector2(13195,800),Vector2(13195,560),
+	world.checkpoint = Vector2(8120,795)
+	world.floor_section([Vector2(7800,800),Vector2(FIRST_PIT.x,800)])
+	world.floor_section([Vector2(FIRST_PIT.y,800),Vector2(13195,800),Vector2(13195,560),
 		Vector2(13630,560),Vector2(14020,650),SEAT])
 	world.floor_section([bridge.base,Vector2(15490,730),Vector2(15880,1010),Vector2(16120,1010)])
-	world.floor_section([Vector2(16295,1010),Vector2(18170,1010)])
-	world.floor_section([Vector2(18350,1010),LIP])
-	world.rock([Vector2(11600,1790),Vector2(19460,1790),Vector2(19460,2170),Vector2(11600,2170)]).add_to_group("shaft_bed")
-	var roof := [Vector2(11600,-480),Vector2(19460,-480),Vector2(19460,440),Vector2(18730,396),
-		Vector2(18200,578),Vector2(18000,453),Vector2(17700,155),Vector2(16490,100),
+	world.floor_section([Vector2(16295,1010),Vector2(18970,1010)])
+	world.floor_section([Vector2(19150,1010),LIP])
+	world.rock([Vector2(7700,1790),Vector2(20260,1790),Vector2(20260,2170),Vector2(7700,2170)]).add_to_group("shaft_bed")
+	# The broken-cart→shaft span carries the second mural. Everything from the
+	# third pit onward moves right with it; the gate and the first mural do not.
+	var roof := [Vector2(7800,-480),Vector2(20260,-480),Vector2(20260,440),Vector2(19530,396),
+		Vector2(19000,578),Vector2(18800,453),Vector2(17700,155),Vector2(16490,100),
 		Vector2(16280,443),Vector2(15960,485),
 		Vector2(15820,320),Vector2(15420,318),Vector2(15090,-56),Vector2(14470,-35),
 		Vector2(14010,70),Vector2(13965,348),Vector2(13825,300),Vector2(13410,90),
-		Vector2(12600,205),Vector2(12300,313),Vector2(11600,263)]
+		Vector2(12600,205),Vector2(12300,313),Vector2(11850,300),Vector2(11580,318),
+		Vector2(11200,298),Vector2(10820,322),Vector2(10420,308),Vector2(10120,325),
+		Vector2(9680,300),Vector2(9310,325),Vector2(8950,310),Vector2(8600,333),
+		Vector2(8260,311),Vector2(7910,324),Vector2(7800,380)]
 	world.rock(roof)
 	world.dress(roof.slice(2),true)
-	slab(Vector2(11780,0),Vector2(11780,800),60)
-	slab(Vector2(19450,0),Vector2(19450,1790),60)
+	slab(Vector2(7840,0),Vector2(7840,800),60)
+	slab(Vector2(20250,0),Vector2(20250,1790),60)
 	deck = slab(LIP,LIP+Vector2(304,0),25,0)
 	rail_stop = slab(LIP+Vector2(307,-238),LIP+Vector2(307,0),18,0)
 	for d in [ramp,bridge]:
@@ -132,6 +138,15 @@ func restore(at: Vector2) -> void:
 		d.landing = 1.0
 		place(d)
 	cart.restore(at.x>cart.gate.x)
+	sync_descent()
+
+# The second mural is physically behind the loaded cart's timber gate. Keep
+# its painted wall, fires, halos and rock lighting on the far side of that
+# barrier until the boards actually break. Restoring a cleared checkpoint
+# keeps the opening visible; resets to an earlier checkpoint close it again.
+func sync_descent() -> void:
+	if mine.descent:
+		mine.descent.set_revealed(cart.state == RailRoom.State.BROKEN)
 
 func place(d: Deck) -> void:
 	var u := clampf(d.fall,0,1)
@@ -265,6 +280,7 @@ func advance(dt: float) -> void:
 			flash(d.base+Vector2.UP*4,GRIT,0.65)
 	var rolling := cart.state == RailRoom.State.ROLLING
 	advance_cart(cart,dt)
+	sync_descent()
 	if rolling and cart.state == RailRoom.State.BROKEN:
 		crash_pending = true
 	wake_at_gate()

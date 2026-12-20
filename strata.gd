@@ -14,11 +14,19 @@ func _ready() -> void:
 	material = ink
 	z_index = -2
 
-func illuminate(origin: Vector2, strength: float, fire: Vector2, heat: float) -> void:
+func illuminate(origin: Vector2, strength: float, fire: Vector2, heat: float,
+		hall_lights: Array = []) -> void:
 	ink.set_shader_parameter("torch",origin)
 	ink.set_shader_parameter("flame",strength)
 	ink.set_shader_parameter("hearth",fire)
 	ink.set_shader_parameter("coals",heat)
+	var packed := PackedVector4Array()
+	packed.resize(12)
+	for i in mini(hall_lights.size(), 12):
+		var l: Dictionary = hall_lights[i]
+		var p: Vector2 = l.get("position", Vector2.ZERO)
+		packed[i] = Vector4(p.x, p.y, l.get("power", 0.0), l.get("radius", 1.0))
+	ink.set_shader_parameter("hall_lights", packed)
 
 func _draw() -> void:
 	if chapter == 1:
@@ -55,7 +63,7 @@ func _draw() -> void:
 		if chapter == 2:
 			helmet(Vector2(12510,800))
 			helmet(Vector2(15460,730))
-			hoist(Vector2(18490,1010))
+			hoist(Vector2(19290,1010))
 	# Each pile leaves a local transform behind. Rims use world coordinates.
 	draw_set_transform(Vector2.ZERO)
 	for line in contours:
