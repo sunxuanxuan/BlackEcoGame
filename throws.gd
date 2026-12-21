@@ -148,7 +148,9 @@ func tick(delta: float) -> void:
 					kind = "ceiling"
 				elif absf(n.x)>0.65:
 					kind = "wall"
-				strike(s.p,n,kind,clampf(speed/660,0.14,1),s.hits==0)
+				var power := clampf(speed/660,0.14,1)
+				if not machinery or not machinery.bounce_contact(hit.collider,s.p,power):
+					strike(s.p,n,kind,power,s.hits==0)
 				s.hits += 1
 				s.quiet = 0.085
 			var bounce := 0.56 if absf(n.x)>0.75 else 0.43

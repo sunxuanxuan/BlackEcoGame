@@ -3,9 +3,12 @@ extends Label
 # Lives on the opening canvas, independent of camera motion and gate visibility.
 var elapsed := 0.0
 
-func _init(chapter: int) -> void:
+const TITLES := ["第一章　·　坍塌矿道", "第二章　·　废弃矿场", "第三章　·　沉没矿井"]
+
+func _init(chapter: int, delay := 0.0) -> void:
+	elapsed = -delay
 	name = "ChapterTitle"
-	text = "第一关　·　坍塌矿道" if chapter==1 else "第二关　·　废弃矿场"
+	text = TITLES[chapter-1]
 	add_theme_font_size_override("font_size",33)
 	horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vertical_alignment = VERTICAL_ALIGNMENT_CENTER

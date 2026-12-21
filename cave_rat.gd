@@ -32,7 +32,7 @@ func ground_run(side: int) -> PackedVector2Array:
 	for i in 24:
 		var probe := prev if i == 0 else prev + Vector2(side * STEP,0)
 		# Exclude the wet channel, lift and moving platforms.
-		if mine.chapter == 3 and probe.x > 24660 and probe.x < 27200:
+		if mine.chapter == 3 and probe.x > 24660 and probe.x < 27700:
 			break
 		ray.from = probe + Vector2.UP * 32
 		ray.to = probe + Vector2.DOWN * 14

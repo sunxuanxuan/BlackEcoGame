@@ -65,7 +65,12 @@ func has_voice(who: Node,file_name: String) -> bool:
 	return false
 
 func run() -> void:
-	if not "--depths" in OS.get_cmdline_user_args():
+	var pacing := "--pacing" in OS.get_cmdline_user_args()
+	if pacing:
+		await pacing_checks()
+		change_scene_to_file("res://depths.tscn")
+		await scene_changed
+	elif not "--depths" in OS.get_cmdline_user_args():
 		await first_cart()
 		if not failures:
 			await haulage()
@@ -85,7 +90,10 @@ func run() -> void:
 		world = current_scene
 		p = world.miner
 		gallery = world.machinery
-		await depths()
+		if pacing:
+			await landing_checks()
+		else:
+			await depths()
 	else:
 		failures += 1
 	print("Route failures: ",failures)
@@ -95,6 +103,115 @@ func run() -> void:
 		OS.delay_msec(10)
 		await process_frame
 	quit(1 if failures else 0)
+
+func pacing_checks() -> void:
+	change_scene_to_file("res://second.tscn")
+	await scene_changed
+	world = current_scene
+	p = world.miner
+	gallery = world.machinery
+	world.checkpoint = Vector2(15900,1005)
+	world.reset()
+	await frames(145)
+	await move_to(16620)
+	check(world.deaths==0 and p.is_on_floor() and gallery.knocks==0,
+		"walk across open grate with no jump or interaction")
+	await back_to(16260)
+	await shot("grate")
+	var clips := []
+	var growl_times: Array[float] = []
+	var growl_positions: Array[Vector2] = []
+	p.throwing.child_entered_tree.connect(func(child):
+		if child is AudioStreamPlayer2D:
+			var clip: String = child.stream.resource_path.get_file()
+			clips.append(clip)
+			if clip=="seam_1.wav":
+				growl_times.append(gallery.elapsed)
+				growl_positions.append(child.position))
+	for x in [16120,16390,16260]:
+		clips.clear()
+		p.throwing.launch(Vector2(x,895),Vector2.DOWN*355)
+		await frames(85)
+		await shot("well-"+str(x))
+		await frames(280)
+		print("Well at ",x," ",clips)
+		check("deep.wav" in clips and "knock.wav" not in clips and gallery.answer<0 and gallery.knocks==0
+			and not gallery.eyes.is_active() and gallery.delayed.is_empty()
+			and not gallery.released and gallery.cart.state==gallery.cart.State.PARKED,
+			"well reaches bed without replies or progress")
+		if x==16120:
+			check(clips==["toss.wav","timber.wav","iron.wav","deep.wav","seam_1.wav"],
+				"scaffold to rail to a bed growl")
+		if x==16390:
+			check("iron.wav" in clips,"right rail rings on contact")
+		if x==16260:
+			check(clips==["toss.wav","deep.wav","seam_1.wav"],"clear central drop answers from the bed")
+		while gallery.well_growl_wait>0.0:
+			await physics_frame
+	check(gallery.WELL_GROWL_GAP>3.0 and growl_times.size()==3
+		and growl_times[1]-growl_times[0]>3.0 and growl_times[2]-growl_times[1]>3.0,
+		"spaced bed hits keep their low growl more than three seconds apart")
+	check(growl_positions.size()==3 and absf(growl_positions[-1].y-1788)<0.1
+		and growl_positions[-1].x>gallery.GRATE.x and growl_positions[-1].x<gallery.GRATE.y,
+		"the answer is placed at the exploration bed, not the chapter-end shaft")
+	await shoot(90,0.0,86)
+	check(not p.throwing.stones.is_empty() and p.throwing.stones[0].p.y>1010,
+		"miner can throw through the grate")
+	world.reset()
+	await frames(12)
+	check(p.throwing.stones.is_empty() and gallery.signals_in_air.is_empty()
+		and gallery.rise==0 and not world.descent.visible,"reset cancels the probe")
+	growl_times.clear()
+	p.throwing.launch(Vector2(16242,895),Vector2.DOWN*355)
+	p.throwing.launch(Vector2(16272,895),Vector2.DOWN*355)
+	for i in 180:
+		await physics_frame
+		if growl_times.size()==1:
+			break
+	check(growl_times.size()==1,"simultaneous bed hits share one growl")
+	var first_growl: float = growl_times[0]
+	await frames(120)
+	p.throwing.launch(Vector2(16257,895),Vector2.DOWN*355)
+	await frames(75)
+	check(growl_times.size()==1,"a bed hit inside the cooldown stays quiet")
+	while gallery.elapsed<first_growl+3.95:
+		await physics_frame
+	p.throwing.launch(Vector2(16257,895),Vector2.DOWN*355)
+	for i in 180:
+		await physics_frame
+		if growl_times.size()==2:
+			break
+	check(growl_times.size()==2 and growl_times[1]-first_growl>3.0,
+		"the next bed hit answers only after more than three seconds")
+	world.reset()
+	await frames(12)
+	world.checkpoint = Vector2(19890,1005)
+	world.reset()
+	await frames(45)
+	await back_to(19090)
+	await shot("mural-clear")
+	var edge: float = world.descent.to_global(Vector2(18872,1010)).x
+	var surface = p.throwing.cast_ray(Vector2(edge+455,970),Vector2(edge+455,1060))
+	check(not surface.is_empty() and world.descent.modulate.a==1
+		and world.descent.sconce_lights()[0].position==Vector2(18682,552),
+		"mural, safe floor and sconces restored at the new gate")
+
+func landing_checks() -> void:
+	var title := world.find_child("ChapterTitle",true,false) as Label
+	await frames(70)
+	check(world.transitioning and gallery.cage_offset<0
+		and is_equal_approx(p.position.y,1050+gallery.cage_offset)
+		and title.modulate.a==0,"passenger descends before the title")
+	await shot("arrival")
+	await frames(270)
+	check(not world.transitioning and p.is_on_floor() and title.text=="第三章　·　沉没矿井"
+		and title.modulate.a>0.85 and not gallery.has_node("cage_front"),"title after docking")
+	await shot("title-three")
+	await move_to(22530)
+	await frames(165)
+	world.reset()
+	await frames(90)
+	check(not title.visible and not world.transitioning and p.is_on_floor(),"reset skips arrival")
 
 func press_e() -> void:
 	var event := InputEventKey.new()
@@ -140,6 +257,9 @@ func crash_run(c) -> void:
 	check(not c.wreck.visible and not c.debris.is_empty(),"boards detach before cart lands")
 	await frames(28)
 	check(not observer.is_active(),"impact precedes watcher")
+	if c.heavy:
+		check(world.descent.visible and world.descent.modulate.a<0.3,
+			"impact dust subdues the painting")
 	var reach := 0.0
 	var above_ground := true
 	for part in c.debris:
@@ -278,8 +398,8 @@ func first_cart() -> void:
 	check(world.hall.get_index()<p.throwing.get_index() and world.hall._front.z_index==-2,
 		"hall ink sits below throw echoes and the white surface trace")
 	check(world.hall._mural.position.x==-975.0 and world.hall._mural.get_index()<world.hall._back.get_index()
-		and world.checkpoint==Vector2(8120,795),
-		"mural moved left by 975 while the gate and spawn stayed put")
+		and world.checkpoint==Vector2(9020,795),
+		"mural stays behind the staging at the new entrance")
 	check(world.hall.get_index()<world.descent.get_index()
 		and world.descent.get_index()<p.throwing.get_index() and world.descent._wall.z_index==-2
 		and world.descent._front.z_index==-2
@@ -288,21 +408,25 @@ func first_cart() -> void:
 	check(world.descent.TORCHES.size()==4 and not world.descent.visible
 		and world.descent.sconce_lights().is_empty(),
 		"second mural and all four sconce lights stay hidden behind the unbroken gate")
-	var mural_left: float = world.hall._mural.position.x + 9570.0
-	var mural_right: float = world.hall._mural.position.x + 10455.0
+	var mural_left: float = world.hall._mural.global_position.x + 9570.0
+	var mural_right: float = world.hall._mural.global_position.x + 10455.0
 	check(is_equal_approx(mural_left - world.checkpoint.x, 475.0)
 		and is_equal_approx(gallery.FIRST_PIT.x - mural_right, 1177.5),
-		"the empty gaps between spawn, mural and first pit are half as wide")
+		"spacing inside the hall is preserved")
 	check(world.hall.WRECK_SHIFT == -1220.0
-		and 11668.0 + world.hall.WRECK_SHIFT < gallery.FIRST_PIT.x,
+		and world.hall.position.x + 11668.0 + world.hall.WRECK_SHIFT < gallery.FIRST_PIT.x,
 		"the broken hoist, cart and loose wreckage sit before the pit")
 
 func haulage() -> void:
 	await frames(36)
 	await frames(90)
 	await shot("start")
-	await move_to(9900)
-	await hop_to(12260,10630)
+	check(gallery.FIRST_PIT.y - gallery.FIRST_PIT.x == 180.0
+		and gallery.BRACE.x - gallery.FIRST_PIT.y == 864.5, "short run from pit to brace")
+	check(world.hall.sconce_lights()[0].position == world.hall.to_global(world.hall.TORCHES[0]),
+		"the light follows the relocated wall bracket")
+	await move_to(gallery.FIRST_PIT.x - 750)
+	await hop_to(12260,gallery.FIRST_PIT.x - 27.5)
 	await hop_to(13010,12270)
 	await shoot(0,0.45,116)
 	check(gallery.glow(gallery.ramp.base)>0 and gallery.glow(gallery.BRACE)==0,"wall echoes only at hinge")
@@ -346,7 +470,7 @@ func haulage() -> void:
 	check(p.lit and world.checkpoint.x==15900,"fire restored")
 	var second = gallery.cart
 	check(second.heavy,"only the weighted siding remains in the gallery")
-	await hop_to(second.x0+1020,16080)
+	await hop_to(second.x0+1020,16720)
 	# Exercise cancellation while the branch is loaded, independent of the
 	# normal playthrough below. Do not let delayed knocks survive reset.
 	second.contact(second.lever,second.lever,null)
@@ -359,10 +483,10 @@ func haulage() -> void:
 	check(not second.wreck.visible,"restore only cleared wrecks")
 	check(not world.descent.visible and world.descent.sconce_lights().is_empty(),
 		"reset to an earlier checkpoint closes the mural and withdraws its lighting")
-	await hop_to(second.x0+1020,16080)
+	await hop_to(second.x0+1020,16720)
 	await exercise_room(second,true)
-	await hop_to(19340,18930)
-	check(world.checkpoint.x==18890,"checkpoint past second gate")
+	await hop_to(20340,19930)
+	check(world.checkpoint.x==19890,"checkpoint past second gate")
 	world.reset()
 	await frames(42)
 	check(not gallery.crash_pending and not world.workings.eyes.is_active() and not world.workings.eyes.theme_player.playing,"restored gate remains quiet")
@@ -370,7 +494,7 @@ func haulage() -> void:
 		"cleared gate restores without replay")
 	check(world.descent.visible and world.descent.sconce_lights().size()==4,
 		"restoring a cleared gate keeps the mural and its lighting open")
-	await hop_to(19340,18930)
+	await hop_to(20340,19930)
 	check(gallery.indicated_key(gallery.CALL)==Vector2.ZERO,"lift handle not assisted before the well replies")
 	check(not gallery.contact(gallery.CALL-Vector2(12,0),gallery.CALL+Vector2(12,0),{}) and not gallery.released,
 		"lift handle inert before the well replies")
@@ -403,7 +527,7 @@ func haulage() -> void:
 		if not gallery.eyes.theme_player.playing:
 			break
 	check(not gallery.eyes.theme_player.playing,"watcher theme dies away with the eyes")
-	await move_to(19612)
+	await move_to(20612)
 	check(gallery.prompt.visible,"enter the cage")
 	await shot("lift")
 
@@ -424,6 +548,19 @@ func check_ore_clearance() -> void:
 				clearance = minf(clearance,q.distance_to(local)-rock.z)
 		all_out = all_out and crossed
 	check(all_out and clearance>=5,"all rocks exit through mouth, wall clearance "+str(clearance))
+
+var rear_growls: Array[String] = []
+
+func note_wall_voice(voice: Node) -> void:
+	if not voice is AudioStreamPlayer2D:
+		return
+	if not voice.stream:
+		return
+	var clip: String = voice.stream.resource_path.get_file()
+	if clip.begins_with("seam_"):
+		rear_growls.append(clip)
+		check(voice.global_position.x < minf(p.position.x,world.camera.get_screen_center_position().x),
+			"growl left of miner and camera: "+clip)
 
 func depths() -> void:
 	check_ore_clearance()
@@ -457,23 +594,51 @@ func depths() -> void:
 	check(gallery.done(1),"boulder and hopper")
 	if failures: return
 	await move_to(24940)
+	var painting = gallery.encounter
+	check(painting.z_index == -2 and painting.get_index() < p.throwing.get_index()
+		and painting.get_index() > world.strata.get_index(), "wet pigment stays behind throw feedback")
+	check(painting.water_edge.size() == 73 and painting.water_edge[0].x == gallery.BASIN.position.x
+		and painting.water_edge[-1].x == gallery.BASIN.end.x
+		and painting.water_edge[49].y < painting.position.y+160, "the full basin conceals the lamp and eye")
 	await shot("reservoir")
 	await aim_at(gallery.POINTS[2],1)
 	var lit_at_impact := false
 	var dimming := false
 	var last_y: float = gallery.basin_surface()
 	var draining := true
+	var partial := false
+	var raised_while_draining := false
+	var join_error := 0.0
+	var slope_error := 0.0
 	for frame in 304:
 		await physics_frame
 		var y: float = gallery.basin_surface()
 		draining = draining and y>=last_y
+		if gallery.progress[2] >= 0.24 and gallery.progress[2] < 0.86:
+			var lip: Vector2 = painting.water_edge[0]
+			var next: Vector2 = painting.water_edge[1]
+			var g: float = gallery.progress[2]
+			var jet: float = gallery.BED-gallery.stream_height(lip.x,g)
+			join_error = maxf(join_error,absf(jet-lip.y))
+			var upstream := (next.y-lip.y)/(next.x-lip.x)
+			var downstream: float = jet-gallery.water_y(lip.x-1,g)
+			slope_error = maxf(slope_error,absf(upstream-downstream))
+		if gallery.progress[2] > 0.5 and gallery.progress[2] < 0.8:
+			raised_while_draining = gallery.sluice_bottom().y < 150 and gallery.sluice.collision_layer == 1
+		if y>485 and y<535:
+			partial = partial or absf(painting.water_edge[49].y-gallery.pool_y(
+				painting.water_edge[49].x,gallery.progress[2])) < 0.1
 		last_y = y
 		if p.washing and p.lit:
 			lit_at_impact = true
 			dimming = dimming or (p.wash_flame>0 and p.wash_flame<1)
+	check(partial and join_error<0.01 and slope_error<0.02,
+		"continuous flood surface at sluice, gap %.4f slope difference %.4f" % [join_error,slope_error])
+	check(raised_while_draining,"raised sluice clears the light while the flood still blocks passage")
 	check(lit_at_impact and dimming,"torch fades during fall")
 	check(draining and last_y==730 and gallery.stream_height(24900,1)==0,"basin and flood drain completely")
 	check(gallery.done(2),"open sluice")
+	check(partial and painting.water_edge[49].y == 730,"moving water masks the mural until the pool drains")
 	check(p.washing and not p.lit and p.position.x<24910,"sluice burst knocks the miner back and puts out the torch")
 	await shot("sluice")
 	check(gallery.can_unhook() and not gallery.returning,"open sluice leaves raft moored")
@@ -483,32 +648,50 @@ func depths() -> void:
 			break
 	check(not p.washing and not p.lit and p.is_on_floor() and p.position.x<24740,"the miner gets back up after the wash")
 	if failures: return
-	await move_to(26360,80)
+	await move_to(25830)
+	check(p.lit and gallery.encounter.visible,"relit torch reaches the revealed wall")
+	await shot("first-sight")
+	# Run the second flood in the focused test to keep the full route under 16000 frames.
+	if "--depths" in OS.get_cmdline_user_args():
+		# Return to the pre-flood fire before the raft checkpoint is reached.
+		world.reset()
+		await frames(12)
+		check(not gallery.done(2) and painting.water_edge[49].y < painting.position.y+160
+			and gallery.sluice.collision_layer == 1, "reset refills basin and hides the painting")
+		await move_to(25255)
+		await aim_at(gallery.POINTS[2],1)
+		for i in 720:
+			await physics_frame
+			if gallery.done(2) and not p.washing:
+				break
+		check(gallery.done(2) and not p.washing,"sluice reopens after reset")
+	await move_to(26860,80)
 	await frames(120)
 	var latch: Vector2 = gallery.POINTS[3]
-	check(gallery.aboard(gallery.platforms[1]) and gallery.can_unhook() and gallery.platforms[1].position.x==26296,
+	check(gallery.aboard(gallery.platforms[1]) and gallery.can_unhook() and gallery.platforms[1].position.x==26796,
 		"boarding alone cannot unhook the raft")
 	await shot("moored")
 	await aim_at(latch,100)
 	check(gallery.progress[3]>0,"hitting the mooring releases the raft")
 	if failures: return
-	await back_to(26200,true)
+	await back_to(26700,true)
 	await frames(300)
-	check(gallery.can_unhook() and gallery.platforms[1].position.x==26296,"abandoned raft returns and hooks back on")
-	await back_to(26090)
+	check(gallery.can_unhook() and gallery.platforms[1].position.x==26796,"abandoned raft returns and hooks back on")
+	await back_to(26590)
 	await aim_at(latch,125)
 	check(gallery.progress[3]==0,"early release waits at bank")
 	world.reset()
 	await frames(12)
 	check(gallery.can_unhook(),"checkpoint restores the chain")
-	await move_to(26360,80)
+	check(painting.water_edge[49].y == 730 and gallery.done(2),"raft checkpoint leaves the painting exposed")
+	await move_to(26860,80)
 	await aim_at(latch,107)
 	await shot("raft")
 	for i in 600:
 		await physics_frame
 		if gallery.done(3):
 			break
-	check(gallery.done(3) and p.position.x>26900,"ride current")
+	check(gallery.done(3) and p.position.x>27400,"ride current")
 	await frames(2)
 	await shot("locks")
 	for i in 600:
@@ -518,22 +701,22 @@ func depths() -> void:
 	await frames(8)
 	check(gallery.done(4) and absf(p.position.y-430)<2,"arrival raises the raft with its passenger")
 	if failures: return
-	await move_to(27910)
+	await move_to(28410)
 	await frames(90)
 	var trip: Vector2 = gallery.POINTS[5]
 	check(p.lit and gallery.light(trip)==0 and gallery.light(gallery.vent_tip())==0 and gallery.strength(5)==0,
 		"passing torch cannot reveal the high vent or its chain")
 	await shot("vent-dark")
-	await move_to(28700)
+	await move_to(29200)
 	await aim_at(gallery.POINTS[6],161)
 	check(gallery.glow(trip)>0 and gallery.resonance[5]>0,"stalled fan reveals the high bypass by echo")
 	await shot("vent-reply")
 	check(not gallery.done(6) and not gallery.done(5),"fan stalls while the bypass is open")
-	await move_to(29300)
+	await move_to(29800)
 	await shoot(-90,0.15,261)
 	check(not gallery.done(7),"weak air stream cannot lift stone")
-	await back_to(28500)
-	await back_to(27720)
+	await back_to(29000)
+	await back_to(28220)
 	await aim_at(trip,1)
 	for i in 150:
 		await physics_frame
@@ -542,16 +725,16 @@ func depths() -> void:
 	check(gallery.progress[5]>=0,"charged stone reaches the raised release")
 	await frames(80)
 	check(gallery.done(5),"close bypass")
-	await back_to(27515)
+	await back_to(28015)
 	check(p.lit,"relight at refuge")
-	await move_to(28680)
+	await move_to(29180)
 	await aim_at(gallery.POINTS[6],161)
 	check(gallery.done(6),"sealed bypass starts the fan")
-	await move_to(29500)
+	await move_to(30000)
 	var fire = world.workings.lights[gallery.hearths.find(gallery.FAN_HEARTH)]
 	check(not fire.visible and fire.modulate.a==0,"closed boards hide the burning brazier and its halo")
 	await shot("shutter-closed")
-	await back_to(29300)
+	await back_to(29800)
 	await shot("wind")
 	await shoot(-90,0.15,1)
 	for i in 300:
@@ -559,23 +742,28 @@ func depths() -> void:
 		if gallery.progress[7]>0.45:
 			break
 	var gate = gallery.shutter
-	var low: Dictionary = p.throwing.cast_ray(Vector2(29500,310),Vector2(29640,310))
-	var high: Dictionary = p.throwing.cast_ray(Vector2(29500,40),Vector2(29640,40))
+	var low: Dictionary = p.throwing.cast_ray(Vector2(30000,310),Vector2(30140,310))
+	var high: Dictionary = p.throwing.cast_ray(Vector2(30000,40),Vector2(30140,40))
 	check(gallery.progress[7]<0.6 and low.is_empty() and high.get("collider")==gate,
 		"only the raised boards still block torch rays during travel")
 	await shot("lifting")
 	await frames(180)
 	check(gallery.done(7),"wind carries stone")
 	if failures: return
-	await move_to(29500)
+	await move_to(30000)
 	check(fire.visible and fire.modulate.a>0.9,"open shutter reveals the brazier at the same distance")
 	await shot("shutter-open")
-	await move_to(29740)
+	p.throwing.child_entered_tree.connect(note_wall_voice)
+	await move_to(30240)
+	check(rear_growls.is_empty(),"approaching the wall does not wake the growl")
 	await shoot(0,0.65,140)
+	check(rear_growls == ["seam_1.wav"],"first strike wakes a distant growl")
 	check(not gallery.seam_found and gallery.seam_hits==1,"first blow still sounds solid")
 	await shoot(0,0.65,132)
+	check(rear_growls == ["seam_1.wav"],"second strike adds no growl")
 	check(not gallery.seam_found and gallery.seam_hits==2,"repeated blows sound more hollow")
 	await shoot(0,0.65,140)
+	check(rear_growls == ["seam_1.wav"],"hollow echo stays clear of a new growl")
 	await shot("hollow")
 	check(gallery.seam_found and not gallery.seam_split and gallery.progress[8]<0,"the wall reveals its cavity only after three knocks")
 	await shoot(0,0.65,1)
@@ -584,6 +772,7 @@ func depths() -> void:
 		if gallery.progress[8]>=0:
 			break
 	await frames(60)
+	check(rear_growls == ["seam_1.wav","seam_4.wav"],"breaking the wall triggers the second growl")
 	check(gallery.shell.collision_layer==4 and gallery.progress[8]<gallery.PATH_CLEAR,
 		"broken wall no longer shades the gap before the path clears")
 	await frames(60)
@@ -610,7 +799,8 @@ func depths() -> void:
 	check(gallery.shell.collision_layer==0 and rubble_ready,"rubble fills the path")
 	if failures: return
 	await shot("rubble")
-	await hop_to(30555,30050)
+	check(rear_growls.size()==2,"falling debris never repeats the growl")
+	await hop_to(31055,30550)
 	if not failures:
 		press_e()
 		await frames(277)

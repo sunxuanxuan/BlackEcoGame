@@ -140,11 +140,16 @@ func _ready() -> void:
 		# Add the hall before throwing so its z=-2 ink draws first, below echo rings
 		# and the white surface trace. Solid ground still covers anything at y>800.
 		hall = preload("res://handover_hall.gd").new()
+		hall.position = machinery.HALL_OFFSET
 		add_child(hall)
 		# The second mural sits at the old Haulage shaft. It shares the hall's ink
 		# material, and its own wall torches fill the remaining shader slots.
 		descent = preload("res://descent_mural.gd").new()
+		descent.position.x = machinery.cart.gate.x - 17950
 		add_child(descent)
+	elif chapter == 3:
+		machinery.encounter.position = Vector2(machinery.BASIN.position.x+48,300)
+		add_child(machinery.encounter)
 	add_child(miner.throwing)
 	if machinery:
 		add_child(machinery)
@@ -154,8 +159,10 @@ func _ready() -> void:
 	blackout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blackout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blackout.color = Color(0,0,0,0)
-	if chapter==2:
-		layer.add_child(preload("res://chapter_title.gd").new(chapter))
+	var entering_depths := chapter == 3 and not has_node("Preview")
+	if chapter == 2 or entering_depths:
+		var delay: float = machinery.DOCK_TIME if entering_depths else 0.0
+		layer.add_child(preload("res://chapter_title.gd").new(chapter,delay))
 	if chapter > 1:
 		blackout.color.a = 1
 		create_tween().tween_property(blackout,"color:a",0.0,1.1)
@@ -168,6 +175,8 @@ func _ready() -> void:
 	elif "--lower-mine" in OS.get_cmdline_user_args() and not get_tree().has_meta("returned_to_menu"):
 		checkpoint = CHECKPOINTS[1]
 	reset()
+	if entering_depths:
+		machinery.arrive()
 	add_child(preload("res://pause_menu.gd").new())
 	add_child(preload("res://gate.gd").new())
 	if checkpoint.x == 0 and ("--script" not in OS.get_cmdline_args() or "--intro-test" in OS.get_cmdline_user_args()):
@@ -256,6 +265,8 @@ func update_light(origin: Vector2) -> void:
 		hall_lights.append_array(hall.sconce_lights())
 	if descent:
 		hall_lights.append_array(descent.sconce_lights())
+	if chapter == 3:
+		machinery.illuminate_basin(origin,(1.0-miner.gust)*miner.wash_flame if miner.lit else 0.0)
 	strata.illuminate(origin, (1.0-miner.gust) if miner.lit else 0.0, hearth, heat, hall_lights)
 	for layer in [glow,bounce,haze]:
 		layer.modulate.a = miner.wash_flame
@@ -285,7 +296,15 @@ func update_light(origin: Vector2) -> void:
 			angles.append(a+0.0001)
 	angles.sort()
 	var space := get_world_2d().direct_space_state
-	var query := PhysicsRayQueryParameters2D.create(origin,origin,1,[miner.get_rid()])
+	var excluded: Array[RID] = [miner.get_rid()]
+	if chapter == 3:
+		# The water barrier still stops the miner and stones. Only light
+		# uses the actual moving plank edge instead of that fixed slab.
+		excluded.append(machinery.sluice.get_rid())
+		var edge: Vector2 = machinery.sluice_bottom() - origin
+		var shade := 1.0 - smoothstep(0.84,1.0,machinery.sluice_lift())
+		material_light.set_shader_parameter("sluice_edge",Vector3(edge.x,edge.y,shade))
+	var query := PhysicsRayQueryParameters2D.create(origin,origin,1,excluded)
 	var outline := PackedVector2Array()
 	for a in angles:
 		query.to = origin + Vector2.from_angle(a)*600

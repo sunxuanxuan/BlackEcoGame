@@ -3,16 +3,17 @@ extends Node2D
 # Chapter 2 opening: a quiet, torch-lit handover hall. Everything is illustrated
 # here and deliberately ignored by throwing, echoes, checkpoints and collisions.
 
+const Ink = preload("res://mural_ink.gd")
 const Fire = preload("res://fire.gd")
 
 const TORCHES := [
-	Vector2(8250, 485), Vector2(8730, 410), Vector2(9130, 520), Vector2(9600, 400),
+	Vector2(8250, 485), Vector2(8645, 465), Vector2(9395, 472), Vector2(9600, 400),
 	Vector2(10400, 400), Vector2(10830, 510), Vector2(11130, 365), Vector2(11520, 500)]
-const TORCH_RADIUS := [520.0, 480.0, 610.0, 760.0, 760.0, 620.0, 540.0, 520.0]
+const TORCH_RADIUS := [520.0, 760.0, 760.0, 760.0, 760.0, 620.0, 540.0, 520.0]
 const TORCH_HALO := [300.0, 255.0, 260.0, 285.0, 285.0, 260.0, 250.0, 245.0]
 const TORCH_PHASE := [0.0, 1.7, 3.1, 4.4, 5.8, 7.2, 8.5, 9.9]
 const FLOOR := 800.0
-const LAMP := Vector2(9990, 557)
+const LAMP := Vector2(10010, 590)
 const MURAL_SHIFT := -975.0
 # The wound-down hoist, cart, loose boards and rubble used to sit between the
 # first pit and the ramp. They now fill the gap between the mural and the pit.
@@ -49,6 +50,7 @@ func _ready() -> void:
 	# the rest of the hall stay where they are.
 	_mural = _layer("mural", -2, _ink)
 	_mural.position.x = MURAL_SHIFT
+	_mural.set_instance_shader_parameter("mural_center", _mural.to_global(LAMP))
 	_back = _layer("back", -2, _ink)
 	_sway = _layer("sway", -2, _ink)
 	_glow = _layer("glow", -1, _additive())
@@ -105,7 +107,7 @@ func sconce_lights() -> Array:
 	var out: Array = []
 	for i in TORCHES.size():
 		out.append({
-			"position": TORCHES[i],
+			"position": to_global(TORCHES[i]),
 			"power": 0.88 * _flicker(i),
 			"radius": TORCH_RADIUS[i],
 		})
@@ -149,7 +151,7 @@ func _paint_plaster(c: Node2D) -> void:
 		Vector2(10430, 685), Vector2(10400, 786), Vector2(10240, 796), Vector2(10010, 800),
 		Vector2(9800, 796), Vector2(9640, 780), Vector2(9580, 700), Vector2(9590, 590),
 	])
-	c.draw_colored_polygon(wall, _tone(0.39, 0.96))
+	c.draw_colored_polygon(wall, _tone(0.57, 0.98))
 	# Uneven, worn patches: lighter plaster islands and soot worn through to stone.
 	var patches := [
 		[Vector2(9665, 445), 30, 37, 0.21, 0.7], [Vector2(9800, 414), 48, 17, 0.23, 0.78],
@@ -204,7 +206,7 @@ func _paint_beams(c: Node2D) -> void:
 	_beam(c, Vector2(10820, 366), Vector2(10870, 402), 13, 0.14, 0.25)
 	# Two heavier wall posts frame the painted wall. Their knee braces lean
 	# toward the top beam like the surviving staging elsewhere in the mine.
-	for post_x in [8915.0, 11005.0]:
+	for post_x in [8450.0, 11005.0]:
 		_beam(c, Vector2(post_x, 792), Vector2(post_x - 12.0, 342), 23, 0.135, 0.28)
 		_beam(c, Vector2(post_x + 1.0, 548), Vector2(post_x + 94.0, 342), 12, 0.125, 0.23)
 		_beam(c, Vector2(post_x - 43.0, 586), Vector2(post_x - 19.0, 502), 10, 0.125, 0.22)
@@ -216,135 +218,20 @@ func _paint_beams(c: Node2D) -> void:
 			c.draw_circle(Vector2(post_x + lean + 9.0, band_y), 2.5, _tone(0.34))
 
 func _paint_mural(c: Node2D) -> void:
-	# Neutral greys only: patina.gdshader reads red-minus-blue as a rim tag.
-	var paint := Color(0.66, 0.66, 0.66, 0.96)
-	var soft := Color(0.50, 0.50, 0.50, 0.82)
-	var bright := Color(0.82, 0.82, 0.82, 0.84)
-	var shade := Color(0.27, 0.27, 0.27, 0.82)
-	# Painted ground wash anchors the figures to the wall. Keep the wash close
-	# to the figures so the scene reads as one compact handover, not a long cast.
-	for i in 2:
-		var x0 := 9795.0 + i * 205.0
-		c.draw_line(Vector2(x0, 728 + 5 * sin(i * 1.9)), Vector2(x0 + 180, 720 + 7 * sin(i * 2.2)),
-			_tone(0.44, 0.34), 4.0, true)
-
-	var left_foot := Vector2(9830, 742)
-	var right_foot := Vector2(10150, 742)
-	var left_hand := Vector2(LAMP.x - 21, LAMP.y + 13)
-	var right_hand := Vector2(LAMP.x + 21, LAMP.y + 13)
-	_paint_pilgrim(c, left_foot, 0.90, 1, left_hand, paint, soft, bright, shade)
-	_paint_pilgrim(c, right_foot, 0.90, -1, right_hand, paint, soft, bright, shade)
-	_paint_painted_lamp(c, paint, soft, bright, shade)
-	# Fingers fold over the handle of the shared lamp.
-	c.draw_circle(left_hand, 7.4, paint)
-	c.draw_circle(right_hand, 7.4, paint)
-	c.draw_arc(left_hand, 7.4, 0.2, 2.3, 9, bright, 1.8, true)
-	c.draw_arc(right_hand, 7.4, 0.8, 2.9, 9, bright, 1.8, true)
-
-	# Flaking plaster takes a few deliberate bites out of the paint, never the
-	# meeting of the hands. Each patch uses the wall tone again.
-	var losses := [
-		[Vector2(9700, 498), 30, 40, -0.10], [Vector2(10275, 545), 28, 36, 0.10],
-		[Vector2(9970, 765), 36, 13, 0.02], [Vector2(10150, 454), 38, 16, 0.04],
-	]
-	for q in losses:
-		_blob(c, q[0], q[1], q[2], 0.30, 0.88, 0.30, int(q[0].x * 7 + q[0].y), q[3])
-	# Dark lines of age bleeding through the most obscure parts of the painting.
-	for q in [
-		[Vector2(9660, 590), Vector2(9695, 612), Vector2(9678, 638)],
-		[Vector2(10360, 600), Vector2(10322, 620), Vector2(10342, 650)],
-		[Vector2(9990, 612), Vector2(9960, 634), Vector2(9978, 654)],
-		[Vector2(10240, 750), Vector2(10215, 730), Vector2(10235, 710)],
-	]:
-		_polyline_from_array(c, q, 0.24, 2.1, 0.7)
-
-func _paint_pilgrim(c: Node2D, foot: Vector2, s: float, facing: int, hand_world: Vector2,
-		paint: Color, soft: Color, bright: Color, shade: Color) -> void:
-	c.draw_set_transform(foot, 0.0, Vector2(facing * s, s))
-	var hand := Vector2((hand_world.x - foot.x) / (facing * s), (hand_world.y - foot.y) / s)
-	# Boots and legs.
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-44, -128), Vector2(-12, -128),
-		Vector2(-24, -12), Vector2(-55, -4)]), soft)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-55, -8), Vector2(-24, -8),
-		Vector2(-16, 3), Vector2(-58, 4)]), soft)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(4, -128), Vector2(38, -128),
-		Vector2(44, -4), Vector2(12, -4)]), soft)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(12, -8), Vector2(44, -8),
-		Vector2(55, 3), Vector2(8, 3)]), soft)
-	# Jacket and hips.
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-46, -200), Vector2(-22, -236),
-		Vector2(20, -245), Vector2(52, -220), Vector2(44, -148), Vector2(48, -118),
-		Vector2(-35, -116), Vector2(-48, -156)]), paint)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-31, -142), Vector2(16, -128),
-		Vector2(35, -148), Vector2(37, -122), Vector2(-33, -119)]), shade)
-	# Collar and neck.
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-9, -241), Vector2(22, -241),
-		Vector2(28, -216), Vector2(2, -223)]), soft)
-	# The reaching arm; it is drawn before the head so the shoulder stays clean.
-	# The hands now meet ninety-odd pixels from each shoulder, which keeps the
-	# arm shorter than the torso and reads as a human proportion at hall scale.
-	var shoulder := Vector2(34, -215)
-	var elbow := shoulder.lerp(hand, 0.52) + Vector2(4, 12)
-	c.draw_polyline(PackedVector2Array([shoulder, elbow, hand]), paint, 19.0, true)
-	c.draw_circle(shoulder, 12.0, paint)
-	c.draw_circle(elbow, 11.0, paint)
-	c.draw_circle(hand, 9.8, paint)
-	c.draw_line(shoulder + Vector2(8, -7), elbow + Vector2(7, -4), bright, 2.3, true)
-	c.draw_line(elbow + Vector2(4, -6), hand + Vector2(2, -7), bright, 2.1, true)
-	# A resting arm on the far side hangs by the jacket.
-	c.draw_polyline(PackedVector2Array([Vector2(-36, -198), Vector2(-50, -154), Vector2(-36, -122)]),
-		soft, 19.0, true)
-	# Head and the miner's helmet, both seen just off profile.
-	c.draw_circle(Vector2(9, -254), 24.5, paint)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(9, -262), Vector2(27, -256),
-		Vector2(35, -242), Vector2(12, -242), Vector2(7, -252)]), soft)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(26, -241), Vector2(32, -240),
-		Vector2(31, -233), Vector2(24, -236)]), paint)
-	var dome := PackedVector2Array()
-	for i in 9:
-		var a := PI - i * PI / 8.0
-		dome.append(Vector2(8 + 30.0 * cos(a), -265.0 - 26.0 * sin(a)))
-	dome.append(Vector2(38, -265))
-	dome.append(Vector2(-22, -265))
-	c.draw_colored_polygon(dome, paint)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-29, -267), Vector2(47, -267),
-		Vector2(49, -255), Vector2(-26, -255)]), soft)
-	c.draw_line(Vector2(-27, -266), Vector2(46, -267), bright, 3.1, true)
-	var crest := PackedVector2Array()
-	for i in 7:
-		var a := PI - i * PI / 6.0
-		crest.append(Vector2(8 + 27.0 * cos(a), -265.0 - 23.5 * sin(a)))
-	c.draw_polyline(crest, bright, 2.2, true)
-	# A couple of crease marks keep it a drawing rather than a flat icon.
-	c.draw_line(Vector2(-8, -204), Vector2(10, -166), _tone(0.32, 0.55), 2.0, true)
-	c.draw_line(Vector2(-30, -170), Vector2(-22, -141), _tone(0.32, 0.45), 2.0, true)
-	c.draw_set_transform(Vector2.ZERO)
-
-func _paint_painted_lamp(c: Node2D, paint: Color, soft: Color, bright: Color, shade: Color) -> void:
-	c.draw_set_transform(LAMP, 0.0, Vector2(1.22, 1.22))
-	# Short painted rays; they are only chalk marks until firelight finds them.
-	for k in 12:
-		var a := 0.26 + k * TAU / 12.0
-		c.draw_line(Vector2.from_angle(a) * 45.0, Vector2.from_angle(a) * 59.0,
-			_tone(0.66, 0.46), 1.6, true)
-	# Hanging bail and cap. Only pale charcoal strokes: no light is emitted here.
-	c.draw_arc(Vector2(0, -20), 19.0, PI, TAU, 14, bright, 3.4, true)
-	c.draw_line(Vector2(-17, -22), Vector2(-15, -14), bright, 3.0, true)
-	c.draw_line(Vector2(17, -22), Vector2(15, -14), bright, 3.0, true)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-17, -15), Vector2(17, -15),
-		Vector2(13, -4), Vector2(-13, -4)]), bright)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-13, -4), Vector2(13, -4),
-		Vector2(17, 23), Vector2(11, 32), Vector2(-11, 32), Vector2(-17, 23)]), bright)
-	c.draw_polyline(PackedVector2Array([Vector2(-13, -4), Vector2(-17, 23), Vector2(-11, 32),
-		Vector2(11, 32), Vector2(17, 23), Vector2(13, -4)]), _tone(0.94, 0.9), 3.0, true)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(-8, 3), Vector2(8, 3),
-		Vector2(10, 22), Vector2(-10, 22)]), shade)
-	c.draw_colored_polygon(PackedVector2Array([Vector2(0, 4), Vector2(7, 17),
-		Vector2(4, 23), Vector2(-4, 23), Vector2(-7, 17)]), _tone(0.96, 0.95))
-	c.draw_line(Vector2(-19, 27), Vector2(19, 27), _tone(0.92, 0.9), 3.4, true)
-	c.draw_line(Vector2(-15, -12), Vector2(15, -12), _tone(0.92, 0.9), 2.8, true)
-	c.draw_line(Vector2(-12, 33), Vector2(12, 33), shade, 3.2, true)
-	c.draw_set_transform(Vector2.ZERO)
+	Ink.miner(c, LAMP, false)
+	Ink.miner(c, LAMP, true)
+	Ink.lantern(c, LAMP)
+	Ink.wear(c, LAMP)
+	# A split drops between the miners, shearing the receiving sleeve.
+	Ink.fracture(c,LAMP,[Vector3(38,-225,10),Vector3(58,-197,7),Vector3(49,-169,5),
+		Vector3(84,-130,9),Vector3(73,-111,5),Vector3(104,-96,4),Vector3(84,-44,7),
+		Vector3(92,-23,3),Vector3(69,8,5),Vector3(91,48,2),Vector3(86,78,3),
+		Vector3(115,105,5),Vector3(98,140,2),Vector3(101,158,0.3)])
+	Ink.fracture(c,LAMP,[Vector3(84,-44,3),Vector3(127,-57,2),Vector3(161,-21,1.6),
+		Vector3(189,-18,0.3)])
+	Ink.fracture(c,LAMP,[Vector3(-124,198,8),Vector3(-114,157,5),Vector3(-80,124,7),
+		Vector3(-91,90,3),Vector3(-63,72,2),Vector3(-67,39,0.3)])
+	Ink.fracture(c,LAMP,[Vector3(-80,124,3),Vector3(-125,105,2),Vector3(-145,64,0.3)])
 
 func _paint_hoist(c: Node2D) -> void:
 	c.draw_set_transform(Vector2(WRECK_SHIFT,0))

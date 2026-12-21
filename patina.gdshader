@@ -1,5 +1,6 @@
 shader_type canvas_item;
 #include "res://charcoal.gdshaderinc"
+instance uniform vec2 mural_center = vec2(0.0);
 uniform vec2 torch;
 uniform vec2 hearth;
 uniform float flame;
@@ -40,5 +41,23 @@ void fragment(){
         COLOR.rgb = vec3(COLOR.g);
     }
     float fleck = 0.35 + 0.88 * soot(floor(rock_uv*0.6));
-    COLOR.rgb *= max(max(a,b), h) * fleck;
+    float light = max(max(a,b), h);
+    // Broad limewash stains leave the painted profiles readable at window scale.
+    if (mural_center.x > 0.0) {
+        vec2 offset = rock_uv - mural_center;
+        float rim = smoothstep(0.62, 1.0, length(offset / vec2(428.0, 246.0)));
+        float lime = wash(rock_uv / 38.0) * 0.54 + wash(rock_uv / 11.0) * 0.31 + fleck * 0.15;
+        float flaking = smoothstep(0.37, 0.46, rim * 0.43 + 0.55 - lime);
+        COLOR.a *= 1.0 - 0.89 * flaking;
+        // Dust adheres to the wall across both pigment and plaster. Let the
+        // exchange read through thinner deposits around the hands and flame.
+        float cloud = wash(rock_uv / vec2(76.0, 54.0));
+        float deposit = smoothstep(0.24, 0.78, cloud * 0.55 + lime * 0.45);
+        float dust = 0.29 + 0.36 * deposit + 0.08 * rim
+                   - 0.13 * (1.0 - smoothstep(52.0, 150.0, length(offset)));
+        COLOR.rgb = mix(COLOR.rgb, vec3(0.29 + 0.09 * lime), dust);
+        fleck = (0.58 + 0.31 * fleck + 0.22 * lime) * charcoal(rock_uv);
+        light = pow(light, 0.60) * (1.0 - 0.28 * rim);
+    }
+    COLOR.rgb *= light * fleck;
 }

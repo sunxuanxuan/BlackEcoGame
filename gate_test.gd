@@ -47,9 +47,9 @@ func run() -> void:
 		for child in current_scene.get_children():
 			if child.get_script()==preload("res://gate.gd"):
 				entry=child
-		assert(entry!=null and entry.position==Vector2(8000,800) and current_scene.checkpoint.x==8120)
+		assert(entry!=null and entry.position==Vector2(8900,800) and current_scene.checkpoint.x==9020)
 		var title := current_scene.find_child("ChapterTitle",true,false) as Label
-		assert(title!=null and title.text=="第二关　·　废弃矿场")
+		assert(title!=null and title.text=="第二章　·　废弃矿场")
 		for i in 240:
 			await physics_frame
 		assert(title.modulate.a>0.85 and title.visible)

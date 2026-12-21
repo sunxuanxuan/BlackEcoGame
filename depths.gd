@@ -1,31 +1,32 @@
 extends "res://machinery.gd"
 
-# A separate playable proving ground below the second chapter.
-const bounds := Vector2(21900,30800)
-const exit_point := Vector2(30600,430)
-const FAN_HEARTH := Vector2(29694,430)
-const hearths := [Vector2(23300,730),Vector2(24900,730),Vector2(26090,730),
-	Vector2(27550,430),FAN_HEARTH,Vector2(30120,430)]
+# Chapter 3: the flooded mine below the lift.
+const bounds := Vector2(21900,31300)
+const exit_point := Vector2(31100,430)
+const FAN_HEARTH := Vector2(30194,430)
+const hearths := [Vector2(23300,730),Vector2(24900,730),Vector2(26590,730),
+	Vector2(28050,430),FAN_HEARTH,Vector2(30620,430)]
 const fires := [false,false,false,false,true,false]
-var drafts := [Vector2(28150,28600)]
+var drafts := [Vector2(28650,29100)]
 var posts := [Vector2(22200,1050),Vector2(23200,730),Vector2(23650,730),Vector2(24800,730),
-	Vector2(25700,730),Vector2(26120,730),Vector2(27430,430),Vector2(28420,430),Vector2(30300,430)]
-var cables := [[Vector2(23200,318),Vector2(23650,345)],[Vector2(25700,359),Vector2(26120,303)]]
+	Vector2(26460,730),Vector2(26620,730),Vector2(27930,430),Vector2(28920,430),Vector2(30800,430)]
+var cables := [[Vector2(23200,318),Vector2(23650,345)],[Vector2(26460,359),Vector2(26620,303)]]
 
 enum Device { LIFT, ORE, DRAIN, RAFT, FILL, VENT, FAN, WINCH, SEAM }
 # A negative RAFT is moored, zero is released but waiting for a passenger.
 const POINTS := [Vector2(22846,785),Vector2(23814,499),Vector2(25342,418),
-	Vector2(26202,552),Vector2(26682,460),Vector2(27963,-215),Vector2(28960,302),
-	Vector2(29412,-239),Vector2(29987,337)]
-const EXITS := [22960,24660,25937,27200,27200,29598,29598,29598,30030]
+	Vector2(26702,552),Vector2(27182,460),Vector2(28463,-215),Vector2(29460,302),
+	Vector2(29912,-239),Vector2(30487,337)]
+const EXITS := [22960,24660,26437,27700,27700,30098,30098,30098,30530]
 const GUIDE := Vector2(23984,548)
-const CRACK := Vector2(30002,139)
+const CRACK := Vector2(30502,139)
 const LEDGE := Vector2(25170,571)
-const BASIN := Rect2(25400,446,537,285)
-const VENT_HINGE := Vector2(28020,-300)
+const BASIN := Rect2(25400,446,1037,285)
+var encounter := preload("res://first_sight.gd").new()
+const VENT_HINGE := Vector2(28520,-300)
 const VENT_ANGLE := 0.30
 const DUCT_Y := -336.0
-const CHIMNEY := Rect2(29080,-315,440,765)
+const CHIMNEY := Rect2(29580,-315,440,765)
 var platforms: Array[StaticBody2D] = []
 var causeway: StaticBody2D
 var sluice: StaticBody2D
@@ -41,7 +42,7 @@ var guide_angle := 0.0
 var miss := -1.0
 var valve := 0.0
 var fan_start := 0.0
-const MOORING := Vector2(26257,630)
+const MOORING := Vector2(26757,630)
 const UNHOOK_TIME := 0.34
 const SHUTTER_TRAVEL := 644.0
 var unhook_time := 0.0
@@ -50,6 +51,8 @@ var returning := false
 var seam_found := false
 var seam_split := false
 var seam_hits := 0
+const FIRST_GROWL = preload("res://audio/seam_1.wav")
+const BREAK_GROWL = preload("res://audio/seam_4.wav")
 var rubble_blocks: Array[StaticBody2D] = []
 var ledge: StaticBody2D
 var wash_ready := false
@@ -59,34 +62,34 @@ func build(world) -> void:
 	# Sample once so every piece keeps its own depth through the drawdown.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 25400
-	for i in 49:
-		var x := rng.randf_range(25430,25906)
-		var depth := 0.0 if i<15 else rng.randf_range(0.1,0.91)
+	for i in 88:
+		var x := rng.randf_range(BASIN.position.x+30,BASIN.end.x-31)
+		var depth := 0.0 if i<27 else rng.randf_range(0.1,0.91)
 		drift_origins.append(Vector2(x,depth))
 	world.checkpoint = Vector2(22000,1045)
 	world.floor_section([Vector2(21700,1050),Vector2(22960,1050),Vector2(22960,730),
 		Vector2(24120,730)])
-	world.floor_section([Vector2(24660,730),Vector2(26300,730)])
-	world.floor_section([Vector2(27200,430),Vector2(31000,430)])
-	world.rock([Vector2(21700,1680),Vector2(31000,1680),Vector2(31000,2110),Vector2(21700,2110)]).add_to_group("shaft_bed")
-	var roof := [Vector2(21700,-770),Vector2(31000,-770),Vector2(31000,-73),Vector2(30170,-46),
-		Vector2(29700,-72),Vector2(29540,-335),Vector2(29090,-372),Vector2(28660,-438),
-		Vector2(28090,-456),Vector2(27840,-372),Vector2(27500,-138),Vector2(27090,-30),Vector2(26500,154),
+	world.floor_section([Vector2(24660,730),Vector2(26800,730)])
+	world.floor_section([Vector2(27700,430),Vector2(31500,430)])
+	world.rock([Vector2(21700,1680),Vector2(31500,1680),Vector2(31500,2110),Vector2(21700,2110)]).add_to_group("shaft_bed")
+	var roof := [Vector2(21700,-770),Vector2(31500,-770),Vector2(31500,-73),Vector2(30670,-46),
+		Vector2(30200,-72),Vector2(30040,-335),Vector2(29590,-372),Vector2(29160,-438),
+		Vector2(28590,-456),Vector2(28340,-372),Vector2(28000,-138),Vector2(27590,-30),Vector2(27000,154),
 		Vector2(25400,111),Vector2(24650,220),Vector2(23970,130),Vector2(23200,203),
 		Vector2(22600,214),Vector2(21700,421)]
 	world.rock(roof)
 	world.dress(roof.slice(2),true)
 	slab(Vector2(21810,420),Vector2(21810,1050),40)
-	slab(Vector2(30800,-100),Vector2(30800,430),32)
+	slab(Vector2(31300,-100),Vector2(31300,430),32)
 	platforms.append(slab(Vector2(22600,1050),Vector2(22960,1050),28))
-	platforms.append(slab(Vector2(26296,730),Vector2(26620,730),24))
+	platforms.append(slab(Vector2(26796,730),Vector2(27120,730),24))
 	causeway = slab(Vector2(24112,730),Vector2(24668,730),100)
 	sluice = slab(Vector2(25400,131),Vector2(25400,731),36)
-	shutter = slab(Vector2(29598,-315),Vector2(29598,430),41)
-	shell = slab(Vector2(30030,-75),Vector2(30030,430),44)
+	shutter = slab(Vector2(30098,-315),Vector2(30098,430),41)
+	shell = slab(Vector2(30530,-75),Vector2(30530,430),44)
 	# After the sealed seam gives way, its debris becomes a mound in the path.
-	for step in [Vector3(30102,30143,405),Vector3(30143,30197,361),
-			Vector3(30197,30257,386),Vector3(30257,30300,410)]:
+	for step in [Vector3(30602,30643,405),Vector3(30643,30697,361),
+			Vector3(30697,30757,386),Vector3(30757,30800,410)]:
 		rubble_blocks.append(slab(Vector2(step.x,step.z),Vector2(step.y,step.z),431-step.z))
 	ledge = slab(LEDGE,Vector2(25380,571),18,4)
 	ledge.get_child(0).one_way_collision = true
@@ -96,6 +99,43 @@ func build(world) -> void:
 
 func _ready() -> void:
 	z_index = -1
+
+# Pick up the downward motion on the other side of the blackout. This runs
+# once on entry, never on a checkpoint restore or a mid-level preview.
+const DOCK_TIME := 0.86
+const LANDING := Vector2(22000,1050)
+var cage_offset := 0.0
+
+func arrive() -> void:
+	mine.transitioning = true
+	miner.set_physics_process(false)
+	toss.set_process_unhandled_input(false)
+	var mesh = preload("res://lift_mesh.gd").new()
+	mesh.name = "cage_front"
+	mesh.haulage = self
+	mesh.z_index = 2
+	add_child(mesh)
+	land(0.0)
+	var ride := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	ride.tween_method(land,0.0,DOCK_TIME,DOCK_TIME)
+	ride.tween_callback(func():
+		toss.sound(IRON,LANDING,-13,0.69)
+		mine.transitioning = false
+		miner.set_physics_process(true)
+		toss.set_process_unhandled_input(true))
+	ride.tween_interval(0.6)
+	ride.tween_callback(mesh.queue_free)
+
+func land(t: float) -> void:
+	cage_offset = -164.0*pow(1.0-t/DOCK_TIME,2)
+	miner.position = LANDING + Vector2.DOWN*cage_offset
+	mine.camera.position = miner.position + Vector2(205,-121)
+	queue_redraw()
+
+func draw_cage_front(ci: CanvasItem) -> void:
+	var closure := 1.0-smoothstep(0,0.56,elapsed)
+	for side in [-1,1]:
+		cage_mesh_side(ci,side,LANDING+Vector2(131*side,cage_offset),0.56,closure)
 
 func restore(at: Vector2) -> void:
 	progress.fill(-1)
@@ -126,7 +166,7 @@ func restore(at: Vector2) -> void:
 	wash_ready = false
 	old_chain = progress[Device.ORE]
 	platforms[0].position = Vector2(22600,1050-320*u(Device.LIFT))
-	platforms[1].position = Vector2(26296+584*u(Device.RAFT),730-300*u(Device.FILL))
+	platforms[1].position = Vector2(26796+584*u(Device.RAFT),730-300*u(Device.FILL))
 	sync_barriers()
 
 func sync_barriers() -> void:
@@ -140,7 +180,7 @@ func sync_barriers() -> void:
 	shell.collision_layer = 0 if clear else (4 if progress[Device.SEAM]>=FOOT_GONE else 1)
 	for body in rubble_blocks:
 		body.collision_layer = 1 if clear else 0
-	drafts[0] = Vector2(40000,40000) if done(Device.VENT) else Vector2(28150,28600)
+	drafts[0] = Vector2(40000,40000) if done(Device.VENT) else Vector2(28650,29100)
 
 func done(i: int) -> bool:
 	return progress[i]>=1
@@ -243,6 +283,13 @@ func contact(a: Vector2,b: Vector2,hit: Dictionary) -> bool:
 		return true
 	if body==shell and progress[Device.SEAM]<0:
 		var strike: Vector2 = b+hit.normal*2
+		# Leave the two middle strikes clear for the hollow sound.
+		if seam_hits == 0 or seam_found:
+			var rear_x := minf(miner.position.x-395,mine.camera.get_screen_center_position().x-550)
+			var rear := Vector2(rear_x,miner.position.y-95)
+			var clip := BREAK_GROWL if seam_found else FIRST_GROWL
+			var voice: AudioStreamPlayer2D = toss.sound(clip,rear,-4.05 if seam_found else -9.0,1.0)
+			voice.panning_strength = 2.05
 		# The first blows sound like solid rock. Only after a few attempts does
 		# the answer come back hollow and the split become visible.
 		if seam_found:
@@ -268,7 +315,7 @@ func contact(a: Vector2,b: Vector2,hit: Dictionary) -> bool:
 	if body==shutter or body==sluice:
 		respond(Device.WINCH if body==shutter else Device.DRAIN,b+hit.normal*1.5,IRON)
 		if body==shutter:
-			after(0.38,Vector2(29300,426),IRON,0.82)
+			after(0.38,Vector2(29800,426),IRON,0.82)
 		return true
 	if body in platforms:
 		respond(Device.LIFT if body==platforms[0] else Device.RAFT,b+hit.normal*1.5,WOOD)
@@ -279,14 +326,14 @@ func contact(a: Vector2,b: Vector2,hit: Dictionary) -> bool:
 		if body==platforms[1] and done(Device.RAFT) and not done(Device.FILL):
 			after(0.38,POINTS[Device.FILL],WATER,0.88)
 		return true
-	if hit and not done(Device.FAN) and absf(b.x-29300)<212 and b.y>=421:
+	if hit and not done(Device.FAN) and absf(b.x-29800)<212 and b.y>=421:
 		flash(b,IRON,0.84,0.63)
 		after(0.34,POINTS[Device.FAN],WHEEL,0.84)
 		return true
 	if body==causeway:
 		flash(b+hit.normal*1.5,GRIT,0.76,1.15,9)
 		return true
-	if (b.x>26300 and b.x<27200 and b.y>=platforms[1].position.y) or (not done(Device.DRAIN) and b.x>=25400 and b.x<=BASIN.end.x and b.y>=basin_surface()):
+	if (b.x>26800 and b.x<27700 and b.y>=platforms[1].position.y) or (not done(Device.DRAIN) and b.x>=25400 and b.x<=BASIN.end.x and b.y>=basin_surface()):
 		flash(b,WATER,0.84,0.95,5)
 		return true
 	return false
@@ -325,8 +372,8 @@ func advance(dt: float) -> void:
 	super.advance(dt)
 	rise = 104*smoothstep(22000,22500,miner.position.x)*(1-u(Device.LIFT))
 	# Frame the high bypass and the fan together, including the delayed reply.
-	var shaft_view := 195*smoothstep(28700,29090,miner.position.x)*(1-smoothstep(29480,29700,miner.position.x))
-	var vent_view := 245*smoothstep(27450,27750,miner.position.x)*(1-smoothstep(28700,29090,miner.position.x))
+	var shaft_view := 195*smoothstep(29200,29590,miner.position.x)*(1-smoothstep(29980,30200,miner.position.x))
+	var vent_view := 245*smoothstep(27950,28250,miner.position.x)*(1-smoothstep(29200,29590,miner.position.x))
 	rise += maxf(shaft_view,vent_view)
 	sag = move_toward(sag,20*load_count,dt*65)
 	guide_angle = move_toward(guide_angle,float(route_set),dt*2.8)
@@ -349,13 +396,13 @@ func advance(dt: float) -> void:
 	# Before the leak is closed, frame the vent and the fan together so the
 	# escaping draft shows where the pressure is going.
 	var look_x: float = miner.position.x+205.0*miner.turn
-	var wind_center := clampf(28620.0,miner.position.x-600,miner.position.x+600)
-	if not done(Device.VENT) and miner.position.x>27700 and miner.position.x<29500:
+	var wind_center := clampf(29120.0,miner.position.x-600,miner.position.x+600)
+	if not done(Device.VENT) and miner.position.x>28200 and miner.position.x<30000:
 		focus = move_toward(focus,wind_center-look_x,dt*420)
 	else:
 		focus = move_toward(focus,0,dt*300)
 	# A jump back to the near bank must never strand the only raft.
-	if progress[Device.RAFT]>0 and progress[Device.FILL]<0 and miner.is_on_floor() and miner.position.x<=26300:
+	if progress[Device.RAFT]>0 and progress[Device.FILL]<0 and miner.is_on_floor() and miner.position.x<=26800:
 		returning = true
 	if returning:
 		progress[Device.RAFT] = maxf(0,progress[Device.RAFT]-dt/2.4)
@@ -396,7 +443,7 @@ func advance(dt: float) -> void:
 				continue # The last chips settle quietly, without a metal strike.
 			if i==Device.RAFT:
 				after(0.41,POINTS[Device.FILL],WATER,0.92)
-			var at: Vector2 = Vector2(27145,730) if i==Device.RAFT else POINTS[i]
+			var at: Vector2 = Vector2(27645,730) if i==Device.RAFT else POINTS[i]
 			flash(at,WATER if i in [Device.RAFT,Device.FILL,Device.DRAIN] else IRON,0.84,0.74)
 	if wash_ready:
 		var g := progress[Device.DRAIN]
@@ -419,14 +466,14 @@ func advance(dt: float) -> void:
 					flash(ore_position(0 if beat<0.8 else 13,beat),GRIT,1.0,0.61,27)
 		old_chain = chain
 	transport(platforms[0],Vector2(22600,1050-320*u(Device.LIFT)))
-	transport(platforms[1],Vector2(26296+584*u(Device.RAFT),730-300*u(Device.FILL)))
+	transport(platforms[1],Vector2(26796+584*u(Device.RAFT),730-300*u(Device.FILL)))
 	if platforms[0].position.y<915 and miner.position.y>platforms[0].position.y+120 and miner.position.x<22960:
 		mine.reset()
 		return
 	if 24120<miner.position.x and miner.position.x<24660 and miner.position.y>960:
 		mine.reset()
 		return
-	if miner.position.x>26308 and miner.position.x<27195 and miner.position.y>775-300*u(Device.FILL):
+	if miner.position.x>26808 and miner.position.x<27695 and miner.position.y>775-300*u(Device.FILL):
 		mine.reset()
 
 func boulder() -> Vector2:
@@ -445,22 +492,22 @@ func strength(i: int) -> float:
 	return maxf(motion,maxf(tone(POINTS[i]),0.74*smoothstep(0,1,resonance[i])))
 
 func _draw() -> void:
-	if visible_at(Vector2(22000,1050)):
-		var base := Vector2(22000,1050)
+	if visible_at(LANDING):
+		var base := LANDING + Vector2.DOWN*cage_offset
 		var a := maxf(tone(base-Vector2(0,128)),0.52*(1-smoothstep(1.1,3.4,elapsed)))
-		chain(base-Vector2(0,684),base-Vector2(0,256),a*0.65)
-		cage(base,a,1-smoothstep(0.48,1.1,elapsed))
+		chain(LANDING-Vector2(0,684),base-Vector2(0,256),a*0.65,cage_offset/17)
+		cage(base,a,0.0,false)
 	if visible_at(platforms[0].position):
 		draw_hoist()
 	if visible_at(Vector2(24150,730)):
 		draw_ore()
-	if visible_at(Vector2(25480,730)):
+	if visible_at(POINTS[Device.DRAIN]) or visible_at(BASIN.end):
 		draw_drain()
-	if visible_at(Vector2(26750,650)):
+	if visible_at(Vector2(27250,650)):
 		draw_river()
-	if visible_at(Vector2(28490,210)):
+	if visible_at(Vector2(28990,210)):
 		draw_vent()
-	if visible_at(Vector2(29290,220)):
+	if visible_at(Vector2(29790,220)):
 		draw_fan()
 	if visible_at(POINTS[Device.SEAM]):
 		draw_wall()
@@ -726,36 +773,61 @@ func basin_surface() -> float:
 func flood_front(g: float) -> float:
 	return maxf(BANK,BASIN.position.x-2030*maxf(0,g-0.038))
 
+func pool_y(x: float,g: float) -> float:
+	var level := basin_surface()
+	var depth := BED-level
+	var swell := sin(x*0.045+elapsed*1.4)*2.2+sin(x*0.097-elapsed*2.3)*1.3
+	# As the pool empties the depression must flatten, not expose a dry
+	# ledge at the outlet while water is still running on either side.
+	var drawdown := minf(49.0,depth*0.38)*smoothstep(0.04,0.34,g)
+	return minf(BED,level+drawdown*exp((BASIN.position.x-x)/95)+swell*smoothstep(0,30,depth))
+
 func stream_height(x: float,g: float) -> float:
 	var distance := BASIN.position.x-x
 	var behind := x-flood_front(g)
-	var head := minf(592*smoothstep(0,0.48,g),BED-basin_surface())
+	# Until the raised boards clear the pool, the gap limits the jet.
+	var mouth := BED-pool_y(BASIN.position.x,g)
+	var head := minf(BED-sluice_bottom().y,mouth)
 	var jet := head*exp(-distance/162.0)
 	var surge := 91*smoothstep(0.04,0.18,g)*(1-smoothstep(0.24,0.83,g-distance/3100))
 	var crest := 1+0.48*exp(-pow((behind-34)/41,2))
 	var depth := lerpf(jet,maxf(jet,surge*crest),smoothstep(0,95,distance))
 	var chop := sin(x*0.046+elapsed*11)*3.6+sin(x*0.11+elapsed*17)*2.3
-	return maxf(0,depth+chop*smoothstep(0,30,depth))*smoothstep(0,26,behind)*(1-smoothstep(0.87,1,g))
+	var flow := maxf(0,depth+chop*smoothstep(0,30,depth))*smoothstep(0,26,behind)*(1-smoothstep(0.87,1,g))
+	# Match the pool's first segment at the lip, then curve into the jet.
+	# Any remaining height difference lies inside the width of the boards.
+	if distance<84:
+		var run := BASIN.size.x/72.0
+		var slope := (pool_y(BASIN.position.x+run,g)-(BED-mouth))/run
+		var tangent := maxf(0.0,head+slope*distance)
+		tangent += (mouth-head)*(1.0-smoothstep(0,20,distance))
+		flow = lerpf(tangent,flow,smoothstep(0,84,distance))
+	return flow
 
-func pool_y(x: float,g: float) -> float:
-	var swell := sin(x*0.045+elapsed*1.4)*2.2+sin(x*0.097-elapsed*2.3)*1.3
-	var drawdown := 49*smoothstep(0.04,0.34,g)*exp((BASIN.position.x-x)/95)
-	return minf(BED,basin_surface()+drawdown+swell)
+func water_y(x: float,g: float) -> float:
+	return pool_y(x,g) if x>=BASIN.position.x else BED-stream_height(x,g)
 
-func draw_pool(g: float,a: float) -> void:
-	var depth := BED-basin_surface()
-	if depth<1:
+# Clip the paint and draw the moving waterline from the same samples.
+func illuminate_basin(torch: Vector2, power: float) -> void:
+	encounter.visible = visible_at(POINTS[Device.DRAIN]) or visible_at(BASIN.end)
+	if not encounter.visible:
 		return
-	var strength := maxf(0.36,a*0.77)*smoothstep(0,42,depth)
-	var edge := PackedVector2Array()
-	for i in 73:
-		var x := BASIN.position.x+BASIN.size.x*i/72.0
-		edge.append(Vector2(x,pool_y(x,g)))
-	draw_polyline(edge,ink(strength),2.6,true)
+	var g := maxf(0,progress[Device.DRAIN])
+	var edge: PackedVector2Array = encounter.water_edge
+	if g<1.0 or edge.is_empty() or edge[-1].y != BED:
+		edge = PackedVector2Array()
+		for i in 73:
+			var x := BASIN.position.x+BASIN.size.x*i/72.0
+			edge.append(Vector2(x,pool_y(x,g)))
+	encounter.expose(edge,torch,power,g,elapsed)
+
+func draw_pool_reflections(g: float,strength: float) -> void:
+	if strength<=0:
+		return
 	# Short reflections break up toward the muddy bottom.
-	for i in 58:
+	for i in 104:
 		var z := pow(fposmod(i*0.618,1.0),2)
-		var x := 25408+fposmod(157.3*i-190*g*g+4*sin(elapsed+i),477.0)
+		var x := BASIN.position.x+8+fposmod(157.3*i-190*g*g+4*sin(elapsed+i),BASIN.size.x-60)
 		var p := Vector2(x,lerpf(pool_y(x,g),BED,z))
 		var w := 9+34*absf(sin(2.7*i+elapsed*0.41))
 		charcoal_stroke(p,p+Vector2(w,1.5*sin(i)),3.4,strength*(0.49-0.31*z))
@@ -770,9 +842,7 @@ func draw_drift(g: float,a: float) -> void:
 		var alpha := maxf(a*0.87,0.43)*(1-0.64*z)*smoothstep(BANK,BANK+75,x)
 		if alpha<0.01:
 			continue
-		var top := pool_y(maxf(x,25400),g)
-		var flow_y := BED-stream_height(minf(x,25400),g)
-		top = lerpf(flow_y,top,smoothstep(25400,25476,x))
+		var top := water_y(x,g)
 		var y := lerpf(top,BED,z)+(4+8*z)*sin(i*3.2+elapsed*(1.7-z))
 		var p := Vector2(x,minf(BED-4,y))
 		var roll := 0.18*sin(i+elapsed*1.9)+z*sin(elapsed+i)+drift*3.8
@@ -792,21 +862,33 @@ func draw_drift(g: float,a: float) -> void:
 			for k in 3:
 				draw_circle(p+Vector2(7+k*3,sin(i+k)*4),1.6-k*0.3,ink(alpha*0.72))
 
-func drain_outflow(g: float) -> void:
+func drain_outflow(g: float,strength: float) -> void:
 	var front := flood_front(g)
 	var span := BASIN.position.x-front
-	if span<2 or g>=1:
-		return
 	var power := smoothstep(0.04,0.16,g)*(1-smoothstep(0.68,1,g))
-	var last := Vector2(front,BED)
-	for k in range(1,81):
-		var x := front+span*k/80.0
-		var h := stream_height(x,g)
-		var at := Vector2(x,BED-h)
-		if h>0.1:
-			draw_line(last,at,ink(power*(0.38+0.16*sin(k*0.5+elapsed*9))),2.4,true)
-			draw_line(at,Vector2(x,BED),ink(power*0.084),span/80.0+0.5)
-		last = at
+	# One continuous stroke from the leading wave to the back of the pool.
+	# The lip itself is supplied exactly once by the mural's water mask.
+	var line := PackedVector2Array()
+	var tones := PackedColorArray()
+	if span>=2 and power>0:
+		for k in 80:
+			var x := front+span*k/80.0
+			var h := stream_height(x,g)
+			var at := Vector2(x,BED-h)
+			var blend := smoothstep(0,95,BASIN.position.x-x)
+			var shade := power*(0.38+0.16*sin(k*0.5+elapsed*9))*smoothstep(0,5,h)
+			line.append(at)
+			tones.append(ink(lerpf(strength,shade,blend)))
+			if h>0.1:
+				draw_line(at,Vector2(x,BED),ink(power*0.084*blend),span/80.0+0.5)
+	if strength>0:
+		for point in encounter.water_edge:
+			line.append(point)
+			tones.append(ink(strength))
+	if line.size()>1:
+		draw_polyline_colors(line,tones,2.6,true)
+	if span<2 or power<=0:
+		return
 	for i in 78:
 		var u := fposmod(i*0.618-g*(1.6+0.48*sin(i*1.9)),1.0)
 		var x := front+span*u
@@ -823,35 +905,44 @@ func drain_outflow(g: float) -> void:
 		p += Vector2(-t*(32+66*absf(sin(i))),-t*(1-t)*(55+135*absf(cos(i*2.3))))
 		draw_line(p,p+Vector2(-4,9*t-4),ink(power*sin(t*PI)*0.69),1.6+1.1*sin(i),true)
 
+# The gate finishes rising before the pool is safe to enter. Its visual
+# shadow follows the planks independently of the remaining water barrier.
+func sluice_lift() -> float:
+	return smoothstep(0,0.48,progress[Device.DRAIN])
+
+func sluice_bottom() -> Vector2:
+	return Vector2(BASIN.position.x-20,BED-sluice_lift()*592.0)
+
 func draw_drain() -> void:
 	var g := maxf(0,progress[Device.DRAIN])
-	var lift := smoothstep(0,0.48,g)
+	var lift := sluice_lift()
 	var hub: Vector2 = POINTS[Device.DRAIN]
 	var a := strength(Device.DRAIN)
 	var foot := LEDGE+Vector2(16,0)
 	timber(LEDGE+Vector2(0,8),LEDGE+Vector2(210,8),16,maxf(a*0.58,tone(LEDGE)))
 	timber(foot,foot+Vector2(0,158),19,a*0.38)
 	timber(foot+Vector2(0,97),foot+Vector2(117,0),14,a*0.46)
-	var bottom := BED-lift*592
-	draw_pool(g,a)
-	drain_outflow(g)
+	var bottom := sluice_bottom()
+	var pool_ink := maxf(0.36,a*0.77)*smoothstep(0,42,BED-basin_surface())
+	draw_pool_reflections(g,pool_ink)
+	drain_outflow(g,pool_ink)
 	if g<0.97:
 		draw_drift(g,a)
 	if lift<1:
 		for i in 3:
-			var x := 25366+i*14
-			timber(Vector2(x,112),Vector2(x,bottom),13,a*(1.0-i*0.22))
+			var x := bottom.x+(i-1)*14
+			timber(Vector2(x,112),Vector2(x,bottom.y),13,a*(1.0-i*0.22))
 		for j in 8:
-			var y := bottom-j*79
+			var y := bottom.y-j*79
 			if y>122:
 				timber(Vector2(25356,y),Vector2(25409,y),9,a*0.7)
 	else:
 		for i in 3:
-			var x := 25366+i*14
+			var x := bottom.x+(i-1)*14
 			timber(Vector2(x,112),Vector2(x,151),10,a*0.55)
 	# The float and its rod remain attached once the water settles; the rod
 	# stretches from the gear hub into the basin instead of floating loose.
-	var float_pos := Vector2(25491,basin_surface()-13)
+	var float_pos := Vector2(25491,pool_y(25491,g)-13)
 	draw_line(hub,float_pos,ink(maxf(a*0.42,0.16)),3,true)
 	hull([float_pos+Vector2(-37,-10),float_pos+Vector2(37,-10),float_pos+Vector2(23,13),float_pos+Vector2(-22,13)],a)
 	gear(hub,41,lift*11,a,a*0.55)
@@ -868,7 +959,7 @@ func draw_river() -> void:
 	var pivot: Vector2 = POINTS[Device.FILL]
 	var a := maxf(strength(Device.RAFT),strength(Device.FILL))
 	var water := maxf(0.27,a)
-	waterline(26300,27200,p.y+6,water,1-valve*1.62)
+	waterline(26800,27700,p.y+6,water,1-valve*1.62)
 	var blade := pivot+Vector2.from_angle(lerpf(0.43,2.66,valve))*118
 	var flow := maxf(strength(Device.FILL),segment_echo(pivot,blade)*0.65)
 	timber(pivot-Vector2(0,355),pivot,35,flow*0.47)
@@ -881,7 +972,7 @@ func draw_river() -> void:
 			draw_line(at,at+Vector2(5-10*valve,16*t),ink((0.18+flow*0.55)*(1-t*t)),2.6,true)
 	for j in 13:
 		var t := fposmod(elapsed*0.28+j*0.137,1.0)
-		var q := Vector2(26300+900*t,p.y+20+16*sin(j))
+		var q := Vector2(26800+900*t,p.y+20+16*sin(j))
 		charcoal_stroke(q,q+Vector2(34,2),3.3,water*(1-valve)*sin(PI*t))
 	var raft := maxf(a,segment_echo(p,p+Vector2(324,0))*0.74)
 	timber(p+Vector2(0,10),p+Vector2(324,10),21,maxf(raft,0.23))
@@ -898,7 +989,7 @@ func draw_river() -> void:
 	if progress[Device.FILL]>0 and not done(Device.FILL):
 		for j in 3:
 			var ring := fposmod(elapsed*0.92+0.33*j,1.0)
-			draw_arc(Vector2(26728,p.y+5),108*ring,-PI,0,30,ink(0.48*(1-ring)),2.5,true)
+			draw_arc(Vector2(27228,p.y+5),108*ring,-PI,0,30,ink(0.48*(1-ring)),2.5,true)
 
 func draw_mooring(p: Vector2) -> void:
 	var handle: Vector2 = POINTS[Device.RAFT]
@@ -943,15 +1034,15 @@ func draw_vent() -> void:
 		a = 0.78
 	a = maxf(a,segment_echo(VENT_HINGE,tip)*0.69)
 	if g<1:
-		breeze(28150,VENT_HINGE.y,430-VENT_HINGE.y,1,maxf(a,0.4))
+		breeze(28650,VENT_HINGE.y,430-VENT_HINGE.y,1,maxf(a,0.4))
 	# Do not stencil a black silhouette into the torch haze during a jump.
 	if a>0.005:
 		if g<1:
 			chain(trip,tip,a*0.69)
 		timber(VENT_HINGE,tip,25,a)
 		gear(VENT_HINGE,22,VENT_ANGLE*(1-g),a)
-	var path := PackedVector2Array([Vector2(28148,VENT_HINGE.y),Vector2(28148,DUCT_Y),
-		Vector2(28993,DUCT_Y),Vector2(28993,244)])
+	var path := PackedVector2Array([Vector2(28648,VENT_HINGE.y),Vector2(28648,DUCT_Y),
+		Vector2(29493,DUCT_Y),Vector2(29493,244)])
 	for i in 3:
 		var p := path[i]
 		var q := path[i+1]
@@ -960,7 +1051,7 @@ func draw_vent() -> void:
 			timber(p,q,34,reveal)
 	for i in 10:
 		var t := fposmod(elapsed*0.64+i*0.1,1.0)
-		var pos := Vector2(28148+845*(t if g>0 else 1-t),DUCT_Y+1)
+		var pos := Vector2(28648+845*(t if g>0 else 1-t),DUCT_Y+1)
 		charcoal_stroke(pos,pos+Vector2(52,0),4,sin(t*PI)*maxf(a,g)*0.46)
 
 func hearth_visibility(base: Vector2) -> float:
@@ -970,7 +1061,7 @@ func hearth_visibility(base: Vector2) -> float:
 	return smoothstep(30,125,SHUTTER_TRAVEL*u(Device.WINCH))
 
 func draw_fan() -> void:
-	var hub := Vector2(29014,310)
+	var hub := Vector2(29514,310)
 	var a := maxf(tone(hub),strength(Device.FAN))
 	var g := u(Device.FAN)
 	var flow := g
@@ -978,7 +1069,7 @@ func draw_fan() -> void:
 		# A small draught tugs dust through the idle intake in the dark.
 		breeze(hub.x,hub.y+76,138,-1,0.22)
 	if flow>0:
-		breeze(29288,426,674,-1,0.67)
+		breeze(29788,426,674,-1,0.67)
 	a = maxf(a,g*0.4)
 	var phase := maxf(0,elapsed-fan_start)*5.6 if progress[Device.FAN]>=0 else 0.0
 	draw_circle(hub,76,Color.BLACK)
@@ -991,12 +1082,12 @@ func draw_fan() -> void:
 	gear(hub,17,phase,a)
 	timber(hub+Vector2(-57,112),hub+Vector2(-35,64),14,a)
 	timber(hub+Vector2(57,112),hub+Vector2(35,64),14,a)
-	var grate := Vector2(29101,424)
+	var grate := Vector2(29601,424)
 	var grate_tone := maxf(0.38*flow,segment_echo(grate,grate+Vector2(406,0))*0.72)
 	for j in 10:
 		var start := grate+Vector2(41*j,0)
 		timber(start,start+Vector2(31,0),9,maxf(grate_tone,light(start)*0.33))
-	var winch := Vector2(29562,-239)
+	var winch := Vector2(30062,-239)
 	var target: Vector2 = POINTS[Device.WINCH]
 	var motion := u(Device.WINCH)
 	var chain_light := maxf(strength(Device.WINCH),glow(winch))
@@ -1019,13 +1110,13 @@ func draw_fan() -> void:
 		var tip := winch+(target-winch).rotated(tilt)
 		timber(winch,tip,13,sail)
 		hull([tip+Vector2(-49,-9),tip+Vector2(47,-9),tip+Vector2(34,20),tip+Vector2(-40,20)],sail)
-		chain(winch,Vector2(29562,bottom_y),chain_light,-motion*38)
-		var gate := maxf(chain_light,segment_echo(Vector2(29560,430),winch)*0.66)
+		chain(winch,Vector2(30062,bottom_y),chain_light,-motion*38)
+		var gate := maxf(chain_light,segment_echo(Vector2(30060,430),winch)*0.66)
 		for j in 3:
-			var bottom := Vector2(29565+j*14,bottom_y)
+			var bottom := Vector2(30065+j*14,bottom_y)
 			timber(bottom,bottom-Vector2(0,656),13,gate)
 		for j in 6:
-			var band := Vector2(29553,bottom_y-9-j*113)
+			var band := Vector2(30053,bottom_y-9-j*113)
 			timber(band,band+Vector2(61,0),11,gate)
 	gear(winch,27,-motion*24,chain_light)
 
@@ -1041,18 +1132,18 @@ func draw_wall() -> void:
 		# Continue into the roof and below the floor so a jump or a raised torch
 		# never exposes the square end of the shadow.
 		draw_colored_polygon([Vector2(FOOT.x,1000),Vector2(FOOT.x,-52),
-			Vector2(29990,-73),Vector2(29982,-116),Vector2(29995,-159),
-			Vector2(29976,-211),Vector2(29988,-450),Vector2(bounds.y,-450),
+			Vector2(30490,-73),Vector2(30482,-116),Vector2(30495,-159),
+			Vector2(30476,-211),Vector2(30488,-450),Vector2(bounds.y,-450),
 			Vector2(bounds.y,1000)],Color(0,0,0,cover))
 	var lean := wall_pose(seconds)
 	draw_set_transform_matrix(lean)
-	var a := maxf(0.7*segment_echo(Vector2(30000,-60),Vector2(30000,429)),strength(Device.SEAM))
+	var a := maxf(0.7*segment_echo(Vector2(30500,-60),Vector2(30500,429)),strength(Device.SEAM))
 	var front := PackedVector2Array()
 	var rear := PackedVector2Array()
 	for i in 23:
 		var y := 437-i*24.0
-		front.append(Vector2(29993+8*sin(i*1.67)+7*cos(i*2.37),y))
-		rear.append(Vector2(30057+11*sin(i*0.89)+9*cos(i*1.32),y))
+		front.append(Vector2(30493+8*sin(i*1.67)+7*cos(i*2.37),y))
+		rear.append(Vector2(30557+11*sin(i*0.89)+9*cos(i*1.32),y))
 	# As the foot gives out, the fracture travels upwards through the leaning slab.
 	var cut := clampf((seconds-FRACTURE_START)/FRACTURE_SPAN,0,1)*22
 	if cut<22:
@@ -1090,25 +1181,25 @@ func draw_wall() -> void:
 			CRACK+Vector2(17,-51)]),ink(bright*0.48),1.25,true)
 		draw_circle(CRACK+Vector2(9,-12),1.6,ink(bright*0.82))
 		if seam_split:
-			draw_polyline(PackedVector2Array([CRACK,Vector2(30009,172),Vector2(30027,193),
-				Vector2(30010,217),Vector2(30036,245),Vector2(30019,270),
-				Vector2(30034,290),POINTS[Device.SEAM]]),ink(bright),3.4,true)
-			draw_polyline(PackedVector2Array([Vector2(30027,193),Vector2(30047,203),
-				Vector2(30053,221)]),ink(bright*0.55),1.5,true)
-			draw_polyline(PackedVector2Array([Vector2(30036,245),Vector2(30011,254),
-				Vector2(30004,269)]),ink(bright*0.6),1.5,true)
-			draw_polyline(PackedVector2Array([Vector2(30019,270),Vector2(30040,281),
-				Vector2(30042,302)]),ink(bright*0.5),1.35,true)
-			draw_polyline(PackedVector2Array([Vector2(30034,290),Vector2(30017,308)]),
+			draw_polyline(PackedVector2Array([CRACK,Vector2(30509,172),Vector2(30527,193),
+				Vector2(30510,217),Vector2(30536,245),Vector2(30519,270),
+				Vector2(30534,290),POINTS[Device.SEAM]]),ink(bright),3.4,true)
+			draw_polyline(PackedVector2Array([Vector2(30527,193),Vector2(30547,203),
+				Vector2(30553,221)]),ink(bright*0.55),1.5,true)
+			draw_polyline(PackedVector2Array([Vector2(30536,245),Vector2(30511,254),
+				Vector2(30504,269)]),ink(bright*0.6),1.5,true)
+			draw_polyline(PackedVector2Array([Vector2(30519,270),Vector2(30540,281),
+				Vector2(30542,302)]),ink(bright*0.5),1.35,true)
+			draw_polyline(PackedVector2Array([Vector2(30534,290),Vector2(30517,308)]),
 				ink(bright*0.55),1.4,true)
-			charcoal_stroke(POINTS[Device.SEAM],Vector2(30039,325),7,bright*0.85)
+			charcoal_stroke(POINTS[Device.SEAM],Vector2(30539,325),7,bright*0.85)
 	draw_set_transform(Vector2.ZERO)
 	if seconds>0:
 		draw_spall(seconds)
 		draw_rubble(seconds)
 
 # From back to front: broad slabs, a broken crest and small chips at the toes.
-# Each entry fixes the centre X relative to 30000, resting bottom, width and height.
+# Each entry fixes the centre X relative to 30500, resting bottom, width and height.
 const SHARDS := [
 	Vector4(133,430,50,29), Vector4(176,430,72,48), Vector4(227,430,60,36),
 	Vector4(261,430,43,23), Vector4(173,392,52,35), Vector4(211,404,37,22),
@@ -1128,7 +1219,7 @@ const FRACTURE_SPAN := 0.70
 const LEAN_START := 0.10
 const LEAN_SPAN := FRACTURE_START+FRACTURE_SPAN-LEAN_START
 const SLUMP := 95.0
-const FOOT := Vector2(30024,430)
+const FOOT := Vector2(30524,430)
 # Source height on the intact wall, in the same order as SHARDS. Lower blocks
 # break loose first; the crown has further to fall and carries more momentum.
 const SOURCE_Y := [308,231,126,264,112,72,204,1,358,169,23,271,32,328,92,147,197,66,380,340,-67]
@@ -1142,7 +1233,7 @@ func release_time(j: int) -> float:
 	return FRACTURE_START+FRACTURE_SPAN*(437-SOURCE_Y[j])/528.0
 
 func shard_origin(j: int) -> Vector2:
-	return wall_pose(release_time(j))*Vector2(30024+23*sin(j*4.3),SOURCE_Y[j])
+	return wall_pose(release_time(j))*Vector2(30524+23*sin(j*4.3),SOURCE_Y[j])
 
 func drop_speed(j: int) -> float:
 	# Carry the slab's downward motion into free fall.
@@ -1157,7 +1248,7 @@ func impact_time(j: int) -> float:
 # XY is the centre, Z the spin. The impact cues use this same trajectory.
 func shard_pose(j: int,seconds: float) -> Vector3:
 	var rock: Vector4 = SHARDS[j]
-	var p := Vector2(30000+rock.x,rock.y-rock.w*0.5)
+	var p := Vector2(30500+rock.x,rock.y-rock.w*0.5)
 	if seconds>=COLLAPSE_TIME:
 		return Vector3(p.x,p.y,0)
 	var age := seconds-release_time(j)

@@ -45,8 +45,18 @@ func _draw() -> void:
 		draw_line(Vector2(-68,-48),Vector2(110,-161),UMBER,24,true)
 		draw_line(Vector2(-59,-193),Vector2(105,-81),UMBER,18,true)
 		cable(Vector2(7510,1195),Vector2(7890,1190),64)
-		for p in [Vector2(328,647),Vector2(1340,585),Vector2(3650,620),Vector2(6860,1135),Vector2(9260,1153)]:
+		for p in [Vector2(328,647),Vector2(3515,620),Vector2(9260,1153)]:
 			helmet(p)
+		# Left-behind meals and two ruined helmets make the first shift feel
+		# interrupted before the cause of the collapse is ever shown.
+		damaged_helmet(Vector2(1340,585),true)
+		damaged_helmet(Vector2(6860,1135),false)
+		lunch_tin(Vector2(404,650),-0.12)
+		lunch_tin(Vector2(3440,620),0.08)
+		canteen(Vector2(1272,585),-0.16)
+		work_glove(Vector2(3600,620),-0.10)
+		canteen(Vector2(6924,1135),0.14)
+		canteen(Vector2(9182,1135),0.20)
 		cart(Vector2(1595,541),-0.21)
 		cart(Vector2(4000,860),-0.19)
 		cart(Vector2(6620,880),0.32)
@@ -63,7 +73,7 @@ func _draw() -> void:
 		if chapter == 2:
 			helmet(Vector2(12510,800))
 			helmet(Vector2(15460,730))
-			hoist(Vector2(19290,1010))
+			hoist(get_parent().machinery.LIP - Vector2(170,0))
 	# Each pile leaves a local transform behind. Rims use world coordinates.
 	draw_set_transform(Vector2.ZERO)
 	for line in contours:
@@ -173,6 +183,86 @@ func helmet(p: Vector2) -> void:
 	draw_circle(Vector2(15,-14),5,Color.BLACK)
 	draw_line(Vector2(18,-17),Vector2(19,-12),EDGE,2,true)
 	scree(p-Vector2(23,0),8)
+
+func damaged_helmet(p: Vector2, split: bool) -> void:
+	draw_set_transform(p,0.19*sin(p.x)+(0.11 if split else -0.13))
+	if split:
+		# The back shell keeps its dent and missing rim while the lamp end lies
+		# separated to the right, leaving the break itself visible.
+		draw_colored_polygon([Vector2(-25,-3),Vector2(-21,-17),Vector2(-12,-26),
+			Vector2(-1,-30),Vector2(7,-25),Vector2(2,-20),Vector2(8,-15),
+			Vector2(1,-11),Vector2(7,-5),Vector2(-20,-2)],Color.BLACK)
+		draw_line(Vector2(-25,-3),Vector2(7,-4),Color.BLACK,5,true)
+		draw_colored_polygon([Vector2(18,-5),Vector2(20,-16),Vector2(26,-24),
+			Vector2(35,-20),Vector2(39,-8),Vector2(29,-3)],Color.BLACK)
+		draw_line(Vector2(18,-5),Vector2(30,-3),Color.BLACK,4.5,true)
+		draw_polyline([Vector2(-22,-17),Vector2(-12,-27),Vector2(-1,-30),
+			Vector2(7,-25)],EDGE,2.0,true)
+		draw_polyline([Vector2(7,-25),Vector2(2,-20),Vector2(8,-15),
+			Vector2(1,-11),Vector2(7,-6)],IRON,1.6,true)
+		draw_polyline([Vector2(20,-16),Vector2(26,-24),Vector2(35,-20)],EDGE,1.9,true)
+		draw_circle(Vector2(32,-16),5,Color.BLACK)
+		draw_arc(Vector2(32,-16),5,3.55,5.75,10,EDGE,1.8,true)
+		draw_line(Vector2(33,-20),Vector2(34,-15),IRON,1.2,true)
+		draw_arc(Vector2(-13,-10),8,3.64,5.58,9,COAL,1.4,true)
+	else:
+		# Still one object, but the crown is crushed inward and a crack runs
+		# down toward the scuffed lamp bracket.
+		draw_circle(Vector2(0,-4),19,Color.BLACK,true,-1,true)
+		draw_line(Vector2(-23,-4),Vector2(28,-5),Color.BLACK,5,true)
+		draw_arc(Vector2(0,-4),18,3.38,4.72,10,EDGE,2.0,true)
+		draw_arc(Vector2(0,-4),18,4.94,5.28,8,EDGE,2.0,true)
+		draw_polyline([Vector2(-9,-28),Vector2(-4,-20),Vector2(1,-15),
+			Vector2(-2,-8)],IRON,1.7,true)
+		draw_arc(Vector2(-12,-9),8,3.58,5.42,9,COAL,1.5,true)
+		draw_circle(Vector2(15,-14),5,Color.BLACK)
+		draw_arc(Vector2(15,-14),5,3.55,5.15,9,EDGE,1.8,true)
+		draw_line(Vector2(18,-17),Vector2(18,-11),IRON,1.2,true)
+
+func lunch_tin(p: Vector2, tilt: float) -> void:
+	draw_set_transform(p,tilt)
+	# A dented tin with its lid flipped open and the little clasp still on.
+	draw_colored_polygon([Vector2(-20,0),Vector2(-16,-19),Vector2(10,-20),
+		Vector2(16,-2),Vector2(10,1),Vector2(-14,1)],Color.BLACK)
+	draw_line(Vector2(-16,-19),Vector2(10,-20),IRON,1.6,true)
+	draw_polyline([Vector2(-19,-3),Vector2(-13,-5),Vector2(-8,-16)],IRON,1.3,true)
+	draw_arc(Vector2(-3,-21),14,3.30,5.94,16,IRON,2.1,true)
+	draw_circle(Vector2(10,-9),2,EDGE)
+	draw_colored_polygon([Vector2(13,-11),Vector2(26,-19),Vector2(34,-17),
+		Vector2(30,-8),Vector2(17,-3)],Color.BLACK)
+	draw_polyline([Vector2(13,-11),Vector2(26,-19),Vector2(34,-17)],IRON,1.5,true)
+	draw_line(Vector2(16,-4),Vector2(29,-9),COAL,1.2,true)
+	scree(p-Vector2(25,0),5)
+
+func canteen(p: Vector2, tilt: float) -> void:
+	draw_set_transform(p,tilt)
+	# A round water flask on its side, cap and strap still attached.
+	draw_colored_polygon([Vector2(-15,-22),Vector2(-10,-30),Vector2(-5,-30),
+		Vector2(-3,-22)],Color.BLACK)
+	draw_line(Vector2(-11,-32),Vector2(-2,-32),Color.BLACK,4,true)
+	draw_circle(Vector2(0,-16),14,Color.BLACK,true,-1,true)
+	draw_arc(Vector2(0,-16),13,3.36,5.24,14,IRON,1.7,true)
+	draw_line(Vector2(-11,-32),Vector2(-2,-32),IRON,1.4,true)
+	draw_line(Vector2(-4,-27),Vector2(-2,-21),IRON,1.3,true)
+	draw_polyline([Vector2(-13,-16),Vector2(-21,-7),Vector2(-28,-2),
+		Vector2(-18,-1)],UMBER,2.3,true)
+	draw_circle(Vector2(8,-18),1.8,EDGE)
+
+func work_glove(p: Vector2, tilt: float) -> void:
+	draw_set_transform(p,tilt,Vector2.ONE*1.25)
+	# One flattened leather glove: cuff to the left, four worn finger tips up.
+	draw_colored_polygon([Vector2(-18,0),Vector2(-17,-10),Vector2(-23,-13),
+		Vector2(-20,-18),Vector2(-14,-15),Vector2(-13,-21),Vector2(-9,-21),
+		Vector2(-8,-15),Vector2(-5,-22),Vector2(-1,-22),Vector2(-1,-14),
+		Vector2(2,-20),Vector2(6,-19),Vector2(5,-12),Vector2(10,-17),
+		Vector2(14,-15),Vector2(10,-6),Vector2(6,0)],Color.BLACK)
+	draw_polyline([Vector2(-14,-15),Vector2(-13,-21),Vector2(-9,-21),Vector2(-8,-15),
+		Vector2(-5,-22),Vector2(-1,-22),Vector2(-1,-14),Vector2(2,-20),Vector2(6,-19),
+		Vector2(5,-12),Vector2(10,-17),Vector2(14,-15)],EDGE,1.2,true)
+	draw_line(Vector2(-17,-10),Vector2(-17,0),EDGE,1.5,true)
+	draw_line(Vector2(-13,-14),Vector2(-11,-8),IRON,1.3,true)
+	draw_line(Vector2(-8,-13),Vector2(5,-11),IRON,1.3,true)
+	draw_line(Vector2(-7,-7),Vector2(3,-6),COAL,1.2,true)
 
 func cart(p: Vector2, tilt: float) -> void:
 	# A low bank supports the exposed lip even where the rail bed slopes away.

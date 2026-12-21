@@ -11,7 +11,7 @@ func run() -> void:
 	for i in 1060:
 		await physics_frame
 		if i==240:
-			assert(guide.chapter_title.text=="第一关　·　坍塌矿道")
+			assert(guide.chapter_title.text=="第一章　·　坍塌矿道")
 			assert(guide.chapter_title.modulate.a>0.85 and guide.caption.modulate.a==0)
 		if i==830:
 			assert(not guide.chapter_title.visible and guide.caption.modulate.a>0.95)

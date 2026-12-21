@@ -6,13 +6,22 @@ const LiftMesh = preload("res://lift_mesh.gd")
 const WatcherEyes = preload("res://watcher_eyes.gd")
 const WATCH = preload("res://audio/watch.wav")
 const GAZE = preload("res://audio/gaze.wav")
-const bounds := Vector2(7700,20260)
+const WELL_GROWL = preload("res://audio/seam_1.wav")
+const WELL_GROWL_GAP := 3.8
+# Translate the entrance as a unit. Keep the ramp and every later puzzle fixed.
+const HALL_OFFSET := Vector2(900,0)
+const ENTRY := Vector2(8000,800) + HALL_OFFSET
+const bounds := Vector2(7700 + HALL_OFFSET.x,21260)
 const hearths := [Vector2(13400,560),Vector2(14040,650),Vector2(15370,730),
-	Vector2(15900,1010),Vector2(18890,1010)]
+	Vector2(15900,1010),Vector2(19890,1010)]
 const fires := [false,false,true,false,false]
 const drafts := [Vector2(14260,15370)]
-const FIRST_PIT := Vector2(10657.5,10837.5)
-const LIP := Vector2(19460,1010)
+const FIRST_PIT := Vector2(10657.5,10837.5) + Vector2.ONE * HALL_OFFSET.x
+# A walkable open grate, then an independent jump. The lift is a separate shaft.
+const GRATE := Vector2(16050,16470)
+const TIMBER_EDGE := [Vector2(16050,1128),Vector2(16188,1260)]
+const RAIL_EDGE := [Vector2(16293,1448),Vector2(16470,1316)]
+const LIP := Vector2(20460,1010)
 const WELL_EYE := LIP + Vector2(475,268)
 const WELL_DRUM := CALL + Vector2(29,-79)
 const WELL_WHEEL := LIP + Vector2(152,-338)
@@ -23,11 +32,13 @@ const SHEAVE := Vector2(14745,119)
 const SEAT := Vector2(14500,650)
 const BRACE := Vector2(12602,591)
 const posts := [Vector2(12220,800),Vector2(12500,800),Vector2(13500,560),Vector2(14090,650),
-	Vector2(15480,730),Vector2(15980,1010),Vector2(16880,1010),
-	Vector2(18880,1010),Vector2(19340,1010)]
+	Vector2(15480,730),Vector2(15980,1010),Vector2(17520,1010),
+	Vector2(19880,1010),Vector2(20340,1010)]
 const cables := [[Vector2(12220,458),Vector2(12500,430)],[Vector2(15480,341),Vector2(15980,666)],
-	[Vector2(18880,635),Vector2(19340,539)]]
+	[Vector2(19880,635),Vector2(20340,539)]]
 
+var shaft_timber: StaticBody2D
+var shaft_rail: StaticBody2D
 var prompt := Label.new()
 var answer := -1.0
 var knocks := 0
@@ -40,6 +51,7 @@ var eye_lever_look := false
 var eye_closing := false
 var eye_gaze_lock := 0.0
 var lift_echo := 0.0
+var well_growl_wait := 0.0
 const CALL := LIP+Vector2(-307,-124)
 var deck: StaticBody2D
 var rail_stop: StaticBody2D
@@ -50,7 +62,7 @@ var closure := 0.0
 var cracks := 0
 
 
-var cart := RailRoom.new(16700,true)
+var cart := RailRoom.new(17340,true)
 
 var ramp := Deck.new(Vector2(13195,560),Vector2(12655,800),0.08,0.022,0.30)
 var bridge := Deck.new(Vector2(15100,730),SEAT,1.14,0.029,0.38)
@@ -58,29 +70,33 @@ var bridge := Deck.new(Vector2(15100,730),SEAT,1.14,0.029,0.38)
 func build(world) -> void:
 	# Start just to the right of the sealed gate, leaving its soft surround
 	# clear of both the left boundary and the miner's spawn point.
-	world.checkpoint = Vector2(8120,795)
-	world.floor_section([Vector2(7800,800),Vector2(FIRST_PIT.x,800)])
+	world.checkpoint = ENTRY + Vector2(120,-5)
+	world.floor_section([Vector2(7800,800)+HALL_OFFSET,Vector2(FIRST_PIT.x,800)])
 	world.floor_section([Vector2(FIRST_PIT.y,800),Vector2(13195,800),Vector2(13195,560),
 		Vector2(13630,560),Vector2(14020,650),SEAT])
-	world.floor_section([bridge.base,Vector2(15490,730),Vector2(15880,1010),Vector2(16120,1010)])
-	world.floor_section([Vector2(16295,1010),Vector2(18970,1010)])
-	world.floor_section([Vector2(19150,1010),LIP])
-	world.rock([Vector2(7700,1790),Vector2(20260,1790),Vector2(20260,2170),Vector2(7700,2170)]).add_to_group("shaft_bed")
-	# The broken-cart→shaft span carries the second mural. Everything from the
-	# third pit onward moves right with it; the gate and the first mural do not.
-	var roof := [Vector2(7800,-480),Vector2(20260,-480),Vector2(20260,440),Vector2(19530,396),
-		Vector2(19000,578),Vector2(18800,453),Vector2(17700,155),Vector2(16490,100),
-		Vector2(16280,443),Vector2(15960,485),
+	world.floor_section([bridge.base,Vector2(15490,730),Vector2(15880,1010),Vector2(GRATE.x,1010)])
+	world.floor_section([Vector2(GRATE.y,1010),Vector2(16760,1010)])
+	world.miner.collision_mask |= 4
+	slab(Vector2(GRATE.x-6,1010),Vector2(GRATE.y+6,1010),18,4)
+	shaft_timber = slab(TIMBER_EDGE[0],TIMBER_EDGE[1],15,2)
+	shaft_rail = slab(RAIL_EDGE[0],RAIL_EDGE[1],10,2)
+	world.floor_section([Vector2(16935,1010),Vector2(19970,1010)])
+	world.floor_section([Vector2(20150,1010),LIP])
+	world.rock([Vector2(bounds.x,1790),Vector2(21260,1790),Vector2(21260,2170),Vector2(bounds.x,2170)]).add_to_group("shaft_bed")
+	# The last gap now starts 458 px past the mural. Keep the lift assembly
+	# and the checkpoint fire at the same distances from the gap.
+	var roof := [Vector2(7800,-480)+HALL_OFFSET,Vector2(21260,-480),Vector2(21260,440),Vector2(20530,396),
+		Vector2(20000,578),Vector2(19440,453),Vector2(18340,155),Vector2(17130,100),
+		Vector2(16920,443),Vector2(15960,485),
 		Vector2(15820,320),Vector2(15420,318),Vector2(15090,-56),Vector2(14470,-35),
 		Vector2(14010,70),Vector2(13965,348),Vector2(13825,300),Vector2(13410,90),
 		Vector2(12600,205),Vector2(12300,313),Vector2(11850,300),Vector2(11580,318),
 		Vector2(11200,298),Vector2(10820,322),Vector2(10420,308),Vector2(10120,325),
-		Vector2(9680,300),Vector2(9310,325),Vector2(8950,310),Vector2(8600,333),
-		Vector2(8260,311),Vector2(7910,324),Vector2(7800,380)]
+		Vector2(9680,300),Vector2(9310,325),Vector2(8810,324),Vector2(8700,380)]
 	world.rock(roof)
 	world.dress(roof.slice(2),true)
-	slab(Vector2(7840,0),Vector2(7840,800),60)
-	slab(Vector2(20250,0),Vector2(20250,1790),60)
+	slab(Vector2(7840,0)+HALL_OFFSET,Vector2(7840,800)+HALL_OFFSET,60)
+	slab(Vector2(21250,0),Vector2(21250,1790),60)
 	deck = slab(LIP,LIP+Vector2(304,0),25,0)
 	rail_stop = slab(LIP+Vector2(307,-238),LIP+Vector2(307,0),18,0)
 	for d in [ramp,bridge]:
@@ -121,6 +137,7 @@ func restore(at: Vector2) -> void:
 	eye_closing = false
 	eye_gaze_lock = 0.0
 	lift_echo = 0
+	well_growl_wait = 0.0
 	travel = 0
 	released = false
 	cage_y = 627
@@ -146,7 +163,11 @@ func restore(at: Vector2) -> void:
 # keeps the opening visible; resets to an earlier checkpoint close it again.
 func sync_descent() -> void:
 	if mine.descent:
-		mine.descent.set_revealed(cart.state == RailRoom.State.BROKEN)
+		# Let the dust clear after impact. A runner can reach the painting
+		# early, so the lamp also clears as the miner approaches the gate.
+		var clear := maxf(smoothstep(1.85,3.85,cart.clock),
+			smoothstep(cart.gate.x-180,cart.gate.x+185,miner.position.x))
+		mine.descent.set_revealed(cart.state == RailRoom.State.BROKEN,0.23+0.77*clear)
 
 func place(d: Deck) -> void:
 	var u := clampf(d.fall,0,1)
@@ -167,7 +188,10 @@ func shade(p: Vector2) -> float:
 
 func probe(kind: String,p: Vector2) -> void:
 	if kind=="pit":
-		if p.x>=LIP.x and answer<0 and miner.position.x>18000:
+		if p.x>GRATE.x and p.x<GRATE.y:
+			flash(p,null,0.86)
+			well_bed_response(p)
+		elif p.x>=LIP.x and answer<0 and miner.position.x>cart.gate.x:
 			answer = 0
 		elif p.x>=LIP.x and knocks==3 and not released:
 			after(0.24,LIP+Vector2(152,-338),PULLEY,0.74)
@@ -177,6 +201,27 @@ func probe(kind: String,p: Vector2) -> void:
 			after(0.49,bridge.base+Vector2(-5,-7),WOOD,0.46,0.85)
 	elif kind=="wall" and ramp.fall<0 and absf(p.x-ramp.base.x)<12:
 		after(0.25,ramp.base-Vector2(9,5),IRON,0.66,0.87)
+
+func well_bed_response(p: Vector2) -> void:
+	if well_growl_wait > 0.0:
+		return
+	well_growl_wait = WELL_GROWL_GAP
+	# Place the answer at the bed. Its lower, quieter playback stays distinct
+	# from the cart crash, chapter-end knocks and the sealed wall.
+	var voice: AudioStreamPlayer2D = toss.sound(WELL_GROWL,Vector2(p.x,1788),-11,0.9)
+	voice.max_distance = 2600
+
+func bounce_contact(body: Object,p: Vector2,power: float) -> bool:
+	if body==shaft_timber:
+		flash(p,WOOD,power,0.82,3)
+	elif body==shaft_rail:
+		flash(p,IRON,power,0.74)
+	elif p.y>1016 and p.x>=GRATE.x and p.x<=GRATE.y:
+		# Keep stone-on-rock distinct from the three deliberate knocks.
+		flash(p,toss.CLACK,power*0.64,0.73)
+	else:
+		return false
+	return true
 
 func strikes_line(a: Vector2,b: Vector2,u: Vector2,v: Vector2) -> bool:
 	return Geometry2D.segment_intersects_segment(a,b,u,v)!=null or near_segment(b,u,v,7)
@@ -261,6 +306,7 @@ func wake_at_gate() -> void:
 
 func advance(dt: float) -> void:
 	super.advance(dt)
+	well_growl_wait = maxf(0.0,well_growl_wait-dt)
 	eyes.advance(dt)
 	eye_gaze_lock = maxf(0.0,eye_gaze_lock - dt)
 	lift_echo = maxf(0,lift_echo-dt)
@@ -280,6 +326,12 @@ func advance(dt: float) -> void:
 			flash(d.base+Vector2.UP*4,GRIT,0.65)
 	var rolling := cart.state == RailRoom.State.ROLLING
 	advance_cart(cart,dt)
+	# Look a little deeper only when a stone goes through the walkway.
+	if absf(miner.position.x-(GRATE.x+GRATE.y)*0.5)<520:
+		for stone in toss.stones:
+			if stone.p.x>GRATE.x and stone.p.x<GRATE.y and stone.p.y>1020:
+				rise = move_toward(rise,-260,dt*770)
+				break
 	sync_descent()
 	if rolling and cart.state == RailRoom.State.BROKEN:
 		crash_pending = true
@@ -378,10 +430,48 @@ func _draw() -> void:
 	if visible_at(cart.start) or visible_at(cart.gate):
 		cart.draw()
 	draw_set_transform(Vector2.ZERO)
+	if visible_at(TIMBER_EDGE[0]):
+		draw_exploration_well()
 	if visible_at(LIP):
 		draw_lift()
 		eyes.draw(self)
 	draw_signals()
+
+func draw_exploration_well() -> void:
+	# Riveted open grating. The uninterrupted rim is the miner's walking
+	# surface. Leave the background between the bars open to light and stones.
+	var left := Vector2(GRATE.x,1010)
+	var right := Vector2(GRATE.y,1010)
+	var near := 1.0-smoothstep(265,615,absf(miner.position.x-(left.x+right.x)*0.5))
+	for side in [-1,1]:
+		var edge := left if side<0 else right
+		var step := Vector2(-side*12,0)
+		timber(edge+step,edge+step+Vector2.DOWN*205,18,near*0.18)
+		timber(edge+step+Vector2.DOWN*118,edge+step*9+Vector2.DOWN*22,12,near*0.21)
+		for j in 8:
+			var a := edge+Vector2.DOWN*(34+j*59)
+			var b := a+Vector2.DOWN*58
+			charcoal_stroke(a,b,5,maxf(near*0.12*(1-float(j)/8),segment_echo(a,b)*0.65))
+	for i in 20:
+		var p := left+Vector2(i*21,0)
+		var lit := maxf(near*0.36,light(p)*0.52)
+		draw_line(p,p+Vector2(19,0),Color.BLACK,8,true)
+		draw_line(p,p+Vector2(18,0),ink(lit),3,true)
+		draw_line(p,p+Vector2(13,19),ink(lit*0.68),3.5,true)
+		if i%4==0:
+			draw_line(p,p+Vector2.DOWN*20,ink(lit),4,true)
+	draw_line(left+Vector2.DOWN*20,right+Vector2.DOWN*20,ink(near*0.23),3,true)
+	# Only a local return brings the broken scaffold and twisted rail into view.
+	var wood := segment_echo(TIMBER_EDGE[0],TIMBER_EDGE[1])
+	var iron := segment_echo(RAIL_EDGE[0],RAIL_EDGE[1])
+	timber(TIMBER_EDGE[0]+Vector2.DOWN*9,TIMBER_EDGE[1]+Vector2.DOWN*9,16,wood*0.88)
+	timber(TIMBER_EDGE[0]+Vector2.DOWN*161,TIMBER_EDGE[1]-Vector2(40,24),12,wood*0.45)
+	for i in 5:
+		var tie: Vector2 = RAIL_EDGE[0].lerp(RAIL_EDGE[1],0.12+i*0.19)
+		draw_line(tie,tie+Vector2(14,22),ink(iron*0.46),6,true)
+	for h in [0,9]:
+		var offset := Vector2(0,h)
+		draw_line(RAIL_EDGE[0]+offset,RAIL_EDGE[1]+offset,ink(iron*0.78),3,true)
 
 # Reserve white for the struck surface or moving part. Broad contours stay grey.
 # Surface marks are driven by torchlight only. Echo strength never reaches

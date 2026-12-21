@@ -26,7 +26,7 @@ func run() -> void:
 		var cave = world.get_child(-1)
 		var wildlife = cave.wildlife
 		var toss = world.miner.throwing
-		var start := Vector2(1200,580) if chapter == 1 else Vector2(8120,795)
+		var start := Vector2(1200,580) if chapter == 1 else Vector2(9020,795)
 		world.checkpoint = start
 		world.reset()
 		cave.bat_timer = 60

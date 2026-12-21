@@ -153,6 +153,10 @@ func gear(p: Vector2,r: float,angle: float,alpha: float,moving := 0.0) -> void:
 func near_segment(p: Vector2,a: Vector2,b: Vector2,radius: float) -> bool:
 	return Geometry2D.get_closest_point_to_segment(p,a,b).distance_squared_to(p)<radius*radius
 
+# Supply local impact feedback without consuming the stone or changing its bounce.
+func bounce_contact(_body: Object,_p: Vector2,_power: float) -> bool:
+	return false
+
 func stone_force(_p: Vector2) -> Vector2:
 	return Vector2.ZERO
 
