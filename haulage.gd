@@ -7,7 +7,6 @@ const WatcherEyes = preload("res://watcher_eyes.gd")
 const WATCH = preload("res://audio/watch.wav")
 const GAZE = preload("res://audio/gaze.wav")
 const WELL_GROWL = preload("res://audio/seam_1.wav")
-const WELL_GROWL_GAP := 3.8
 # Translate the entrance as a unit. Keep the ramp and every later puzzle fixed.
 const HALL_OFFSET := Vector2(900,0)
 const ENTRY := Vector2(8000,800) + HALL_OFFSET
@@ -51,7 +50,7 @@ var eye_lever_look := false
 var eye_closing := false
 var eye_gaze_lock := 0.0
 var lift_echo := 0.0
-var well_growl_wait := 0.0
+var well_drops := 0
 const CALL := LIP+Vector2(-307,-124)
 var deck: StaticBody2D
 var rail_stop: StaticBody2D
@@ -137,7 +136,6 @@ func restore(at: Vector2) -> void:
 	eye_closing = false
 	eye_gaze_lock = 0.0
 	lift_echo = 0
-	well_growl_wait = 0.0
 	travel = 0
 	released = false
 	cage_y = 627
@@ -203,9 +201,9 @@ func probe(kind: String,p: Vector2) -> void:
 		after(0.25,ramp.base-Vector2(9,5),IRON,0.66,0.87)
 
 func well_bed_response(p: Vector2) -> void:
-	if well_growl_wait > 0.0:
+	well_drops += 1
+	if well_drops != 3:
 		return
-	well_growl_wait = WELL_GROWL_GAP
 	# Place the answer at the bed. Its lower, quieter playback stays distinct
 	# from the cart crash, chapter-end knocks and the sealed wall.
 	var voice: AudioStreamPlayer2D = toss.sound(WELL_GROWL,Vector2(p.x,1788),-11,0.9)
@@ -287,26 +285,8 @@ func indicated_key(pointer: Vector2) -> Vector2:
 		return PAWL
 	return cart.target(pointer)
 
-func wake_at_gate() -> void:
-	# Allow the first shower of splinters to clear. A restored wreck never
-	# goes through the rolling-to-broken transition that arms this cue.
-	if not crash_pending or cart.clock < 0.32:
-		return
-	if cart.clock > 1.6:
-		crash_pending = false
-		return
-	# Prefer the recess high above the track. A miner who ran ahead may
-	# already light it, in which case use the dark side beyond the boards.
-	for offset in [Vector2(-130,-600),Vector2(433,-380),Vector2(570,-400)]:
-		var spot: Vector2 = cart.gate + offset
-		if mine.workings.can_appear(spot):
-			crash_pending = false
-			mine.workings.eyes.begin(spot,1.12,4,WatcherEyes.Encounter.CRASH,cart.point)
-			return
-
 func advance(dt: float) -> void:
 	super.advance(dt)
-	well_growl_wait = maxf(0.0,well_growl_wait-dt)
 	eyes.advance(dt)
 	eye_gaze_lock = maxf(0.0,eye_gaze_lock - dt)
 	lift_echo = maxf(0,lift_echo-dt)
@@ -335,7 +315,9 @@ func advance(dt: float) -> void:
 	sync_descent()
 	if rolling and cart.state == RailRoom.State.BROKEN:
 		crash_pending = true
-	wake_at_gate()
+	if crash_pending and cart.clock >= 0.32:
+		crash_pending = false
+		mine.workings.eyes.play_crash_growl()
 	var source := LIP+Vector2(215,275)
 	if answer>=0:
 		answer += dt

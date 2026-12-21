@@ -22,6 +22,10 @@ window/size/window_width_override=1152
 window/size/window_height_override=648
 window/stretch/mode="canvas_items"
 
+[gui]
+
+theme/custom_font="res://fonts/BlackEcho-Sans.otf"
+
 [physics]
 
 common/physics_ticks_per_second=120
@@ -30,4 +34,5 @@ common/physics_ticks_per_second=120
 
 renderer/rendering_method="mobile"
 anti_aliasing/quality/msaa_2d=3
+anti_aliasing/quality/msaa_2d.web=0
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)

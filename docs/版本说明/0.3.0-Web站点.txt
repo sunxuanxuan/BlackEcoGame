@@ -1,0 +1,57 @@
+BLACK ECHO · 0.3.0 网页版（静态站点）
+====================================
+
+本包用于部署到静态网站、GitHub Pages、Cloudflare Pages、Netlify
+或其他 Web 服务器。解压后的 index.html 所在目录就是发布根目录。
+
+【部署】
+
+将整个目录原样上传，保留 index.html、index.js、index.wasm、index.pck、
+worklet 文件和 licenses/ 的相对位置。请勿直接双击 index.html；
+浏览器会拒绝通过 file:// 加载 WebAssembly 和游戏资源。
+
+本版本为 Godot 4.8 stable 单线程 Web 构建，不要求配置 COOP/COEP
+响应头。.wasm 应由服务器以 application/wasm 返回。
+
+【本机预览】
+
+在解压后的目录执行：
+  python3 -m http.server 8000
+然后访问：
+  http://127.0.0.1:8000/index.html
+
+【内容与操作】
+
+可连续体验第一章《坍塌矿道》、第二章《废弃矿场》、第三章《沉没矿井》
+和试玩结局，游戏内不提供数字键跳关。
+
+本版新增五段一次性内心独白：第一关深坑前的矿工规矩、第一处兽瞳
+眨眼后的疑问，以及三幅壁画前的独白。每段淡出前至少保持 3.1 秒；
+投石、落点或复活都不会截断。经过壁画画面即触发，《深掘》只等待
+木板破开后的最初约 1.15 秒飞屑段，《初见》等待退水完成且火把照亮。
+
+打开页面后先点击“进入矿道”。这次点击负责启用浏览器音频并载入游戏，
+随后显示带背景音乐的主菜单；再点击一次才进入第一关。
+
+  A / D 或 ← / →   左右移动
+  空格 / W / ↑      跳跃
+  鼠标左键          轻投；按住蓄力后松开
+  鼠标右键          取消蓄力
+  E                 通过矿门或乘升降机
+  R                 回到最近检查点
+  Esc               跳过开场 / 暂停 / 返回
+
+【已验证】
+
+- 使用 Godot 4.8 stable 官方 Web 导出模板，单线程发行构建。
+- index.pck 脱离编辑器资源目录仍可启动，包含全部三章、新增壁画、
+  第一关生活痕迹、五段内心独白、字体与音频。
+- 内嵌 BlackEcho-Sans 中文字体覆盖全部运行时汉字与标点，Chrome 中
+  已验证入口只进入主菜单、新独白字形完整、音频 worklet 加载正常。
+- Web 已关闭 GLES3 不支持的 2D MSAA；浏览器控制台无 MSAA 警告或资源错误。
+
+【第三方资源】
+
+- Godot Engine 4.8（MIT License），见 licenses/Godot-NOTICES.txt。
+- BlackEcho-Sans 来自 Noto Sans CJK SC，SIL Open Font License 1.1，
+  见 licenses/NotoSansCJK-OFL.txt。

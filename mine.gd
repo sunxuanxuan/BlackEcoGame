@@ -13,6 +13,7 @@ var material_light := ShaderMaterial.new()
 var corners: Array[Vector2] = []
 var workings = preload("res://workings.gd").new()
 @export var chapter := 1
+@export var preview_rig: Script
 var transitioning := false
 var time := 0.0
 var checkpoint := Vector2(0, 640)
@@ -102,9 +103,13 @@ func build_first() -> void:
 var machinery
 var hall
 var descent
+var chapter_title: Label
+var inner_voice
 
 func build_gallery() -> void:
-	if chapter == 2:
+	if preview_rig:
+		machinery = preview_rig.new()
+	elif chapter == 2:
 		machinery = preload("res://haulage.gd").new()
 	else:
 		machinery = preload("res://depths.gd").new()
@@ -162,7 +167,8 @@ func _ready() -> void:
 	var entering_depths := chapter == 3 and not has_node("Preview")
 	if chapter == 2 or entering_depths:
 		var delay: float = machinery.DOCK_TIME if entering_depths else 0.0
-		layer.add_child(preload("res://chapter_title.gd").new(chapter,delay))
+		chapter_title = preload("res://chapter_title.gd").new(chapter,delay)
+		layer.add_child(chapter_title)
 	if chapter > 1:
 		blackout.color.a = 1
 		create_tween().tween_property(blackout,"color:a",0.0,1.1)
@@ -178,7 +184,11 @@ func _ready() -> void:
 	if entering_depths:
 		machinery.arrive()
 	add_child(preload("res://pause_menu.gd").new())
+	if preview_rig:
+		return
 	add_child(preload("res://gate.gd").new())
+	inner_voice = preload("res://inner_voice.gd").new()
+	add_child(inner_voice)
 	if checkpoint.x == 0 and ("--script" not in OS.get_cmdline_args() or "--intro-test" in OS.get_cmdline_user_args()):
 		var guide = preload("res://opening.gd").new()
 		add_child(guide)
@@ -206,6 +216,8 @@ func reset() -> void:
 	miner.update_turn(0.0)
 	camera.position = checkpoint + Vector2(205,-155)
 	camera.reset_smoothing()
+	if inner_voice:
+		inner_voice.on_checkpoint_restored()
 	checkpoint_restored.emit()
 
 func _physics_process(delta: float) -> void:
@@ -236,6 +248,8 @@ func _physics_process(delta: float) -> void:
 		hall.advance(delta)
 	if descent:
 		descent.advance(delta)
+	if inner_voice and not transitioning:
+		inner_voice.advance(delta)
 	time += delta
 	var target: Vector2 = miner.position + Vector2(205 * miner.turn,-155)
 	# Leave room below the feet for echoes from lower landings.

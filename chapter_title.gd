@@ -2,11 +2,13 @@ extends Label
 
 # Lives on the opening canvas, independent of camera motion and gate visibility.
 var elapsed := 0.0
+var handover := false
 
-const TITLES := ["第一章　·　坍塌矿道", "第二章　·　废弃矿场", "第三章　·　沉没矿井"]
+const TITLES := ["第一章　·　坍塌矿道", "第二章　·　废弃矿场", "第三章　·　沉没矿井", "第四章　·　封禁之地"]
 
 func _init(chapter: int, delay := 0.0) -> void:
 	elapsed = -delay
+	handover = chapter == 2
 	name = "ChapterTitle"
 	text = TITLES[chapter-1]
 	add_theme_font_size_override("font_size",33)
@@ -19,6 +21,11 @@ func _init(chapter: int, delay := 0.0) -> void:
 
 func _physics_process(delta: float) -> void:
 	elapsed += delta
+	if handover:
+		modulate.a = 0.9*smoothstep(0.05,0.68,elapsed)*(1-smoothstep(1.48,2.12,elapsed))
+		if elapsed>=2.12:
+			finish()
+		return
 	modulate.a = 0.9*smoothstep(0.45,1.45,elapsed)*(1-smoothstep(3.55,4.75,elapsed))
 	if elapsed>=4.75:
 		finish()

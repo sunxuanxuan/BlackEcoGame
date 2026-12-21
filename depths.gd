@@ -43,6 +43,7 @@ var miss := -1.0
 var valve := 0.0
 var fan_start := 0.0
 const MOORING := Vector2(26757,630)
+const DRIFT_SECONDS := 9.0
 const UNHOOK_TIME := 0.34
 const SHUTTER_TRAVEL := 644.0
 var unhook_time := 0.0
@@ -427,7 +428,7 @@ func advance(dt: float) -> void:
 				continue
 			if i in [Device.LIFT,Device.WINCH,Device.DRAIN]:
 				flash(POINTS[i],PULLEY,0.8,0.74)
-		var duration: float = [2.25,3.35,1.8,3.55,2.05,0.6,0.6,1.2,COLLAPSE_TIME][i]
+		var duration: float = [2.25,3.35,1.8,DRIFT_SECONDS,2.05,0.6,0.6,1.2,COLLAPSE_TIME][i]
 		var previous: float = progress[i]
 		progress[i] = minf(1,progress[i]+dt/duration)
 		if i==Device.SEAM:
@@ -489,6 +490,8 @@ func strength(i: int) -> float:
 	var motion := 0.0
 	if progress[i]>0 and not done(i):
 		motion = 0.78
+		if i==Device.RAFT and not returning:
+			motion = lerpf(0.78,0.31,smoothstep(0,0.14,progress[i])*(1-smoothstep(0.86,1,progress[i])))
 	return maxf(motion,maxf(tone(POINTS[i]),0.74*smoothstep(0,1,resonance[i])))
 
 func _draw() -> void:
@@ -954,11 +957,30 @@ func draw_drain() -> void:
 	draw_circle(hub,12,ink(a))
 	draw_circle(hub,4,Color.BLACK)
 
+# Remains of a submerged trestle. Clip to the rising river, independent of the raft.
+func draw_old_piers(surface: float) -> void:
+	for pier in [Vector2(26984,591),Vector2(27272,534),Vector2(27422,612)]:
+		var height: float = surface-pier.y
+		if height<=0:
+			continue
+		var foot: Vector2 = pier+Vector2(0.12*height,height)
+		var shade := 0.13*light(pier)
+		draw_line(pier,foot,Color.BLACK,14,true)
+		charcoal_stroke(pier-Vector2(6,0),foot-Vector2(6,0),3,shade)
+		if height>38:
+			draw_line(pier+Vector2(-27,20),pier+Vector2(33,15),Color.BLACK,10,true)
+		if height>100:
+			draw_line(pier+Vector2(24,20),pier+Vector2(9,91),Color.BLACK,7,true)
+		for i in 4:
+			var q := foot+Vector2(5*sin(elapsed*2+i),6+i*8)
+			charcoal_stroke(q-Vector2(12,0),q+Vector2(15,1),2,shade*(1-i*0.22))
+
 func draw_river() -> void:
 	var p := platforms[1].position
 	var pivot: Vector2 = POINTS[Device.FILL]
 	var a := maxf(strength(Device.RAFT),strength(Device.FILL))
 	var water := maxf(0.27,a)
+	draw_old_piers(p.y+6)
 	waterline(26800,27700,p.y+6,water,1-valve*1.62)
 	var blade := pivot+Vector2.from_angle(lerpf(0.43,2.66,valve))*118
 	var flow := maxf(strength(Device.FILL),segment_echo(pivot,blade)*0.65)

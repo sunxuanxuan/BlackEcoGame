@@ -50,7 +50,7 @@ func run() -> void:
 		assert(entry!=null and entry.position==Vector2(8900,800) and current_scene.checkpoint.x==9020)
 		var title := current_scene.find_child("ChapterTitle",true,false) as Label
 		assert(title!=null and title.text=="第二章　·　废弃矿场")
-		for i in 240:
+		for i in 144:
 			await physics_frame
 		assert(title.modulate.a>0.85 and title.visible)
 		var screen_pos := title.get_global_transform_with_canvas().origin
@@ -65,10 +65,14 @@ func run() -> void:
 		for i in 140:
 			await physics_frame
 		assert(current_scene.miner.position.x>8240 and title.get_global_transform_with_canvas().origin==screen_pos)
-		assert(title.modulate.a>0.75)
+		assert(not title.visible)
 		for i in 150:
 			await physics_frame
 		assert(not title.visible)
+		current_scene.queue_free()
+		for frame in 24:
+			OS.delay_msec(10)
+			await process_frame
 		print("Gate to haulage gallery passed")
 		quit()
 		return

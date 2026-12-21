@@ -14,6 +14,7 @@ var halo := Sprite2D.new()
 var echo_front: Polygon2D
 var echo_material: ShaderMaterial
 var prompt := Label.new()
+var music: AudioStreamPlayer
 var t := 0.0
 var starting := false
 
@@ -62,12 +63,16 @@ func _ready() -> void:
 	prompt.position = Vector2(311,716)
 	prompt.add_theme_font_size_override("font_size",32)
 	add_child(prompt)
-	var music := AudioStreamPlayer.new()
+	music = AudioStreamPlayer.new()
+	music.name = "MenuMusic"
 	music.stream = preload("res://audio/underground.wav").duplicate()
 	music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	music.stream.loop_end = roundi(music.stream.get_length()*music.stream.mix_rate)
-	music.volume_db = -30
+	music.volume_db = -24
 	add_child(music)
+	# The Web shell boots the engine from its entry-button click, so this loop
+	# starts with an unlocked browser audio context instead of being discarded
+	# by the first click that changes scenes.
 	music.play()
 	_process(0)
 	var args := OS.get_cmdline_user_args()

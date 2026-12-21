@@ -80,6 +80,15 @@ func begin(at: Vector2, eye_scale: float, eye_seed: int, scene: Encounter = Enco
 	blink_next = 0
 	blink_age = -1.0
 	blinks_seen = 0
+	_play_theme()
+
+# The gallery crash uses only the soundtrack. Never enter a visible eye state.
+func play_crash_growl() -> void:
+	encounter = Encounter.CRASH
+	score_left = 5.2
+	_play_theme()
+
+func _play_theme() -> void:
 	if theme_player:
 		theme_mix = 0.0
 		theme_player.volume_db = -80.0

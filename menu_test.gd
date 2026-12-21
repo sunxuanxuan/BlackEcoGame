@@ -26,6 +26,13 @@ func run() -> void:
 	change_scene_to_file("res://menu.tscn")
 	await scene_changed
 	for cycle in 2:
+		assert(current_scene.music != null)
+		assert(current_scene.music.name == "MenuMusic" and current_scene.music.playing)
+		assert(current_scene.music.stream is AudioStreamWAV)
+		assert(current_scene.music.stream.get_length() > 40.0)
+		assert(current_scene.music.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD)
+		assert(current_scene.music.stream.loop_end > current_scene.music.stream.mix_rate * 40)
+		assert(is_equal_approx(current_scene.music.volume_db,-24.0))
 		for frame in 480:
 			await physics_frame
 		assert(current_scene.portrait.position == Vector2(1330,752))

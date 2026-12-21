@@ -140,18 +140,14 @@ func pacing_checks() -> void:
 			and not gallery.released and gallery.cart.state==gallery.cart.State.PARKED,
 			"well reaches bed without replies or progress")
 		if x==16120:
-			check(clips==["toss.wav","timber.wav","iron.wav","deep.wav","seam_1.wav"],
-				"scaffold to rail to a bed growl")
+			check(clips==["toss.wav","timber.wav","iron.wav","deep.wav"],
+				"first drop only echoes")
 		if x==16390:
 			check("iron.wav" in clips,"right rail rings on contact")
 		if x==16260:
 			check(clips==["toss.wav","deep.wav","seam_1.wav"],"clear central drop answers from the bed")
-		while gallery.well_growl_wait>0.0:
-			await physics_frame
-	check(gallery.WELL_GROWL_GAP>3.0 and growl_times.size()==3
-		and growl_times[1]-growl_times[0]>3.0 and growl_times[2]-growl_times[1]>3.0,
-		"spaced bed hits keep their low growl more than three seconds apart")
-	check(growl_positions.size()==3 and absf(growl_positions[-1].y-1788)<0.1
+	check(growl_times.size()==1,"only the third drop answers")
+	check(growl_positions.size()==1 and absf(growl_positions[-1].y-1788)<0.1
 		and growl_positions[-1].x>gallery.GRATE.x and growl_positions[-1].x<gallery.GRATE.y,
 		"the answer is placed at the exploration bed, not the chapter-end shaft")
 	await shoot(90,0.0,86)
@@ -161,28 +157,10 @@ func pacing_checks() -> void:
 	await frames(12)
 	check(p.throwing.stones.is_empty() and gallery.signals_in_air.is_empty()
 		and gallery.rise==0 and not world.descent.visible,"reset cancels the probe")
-	growl_times.clear()
 	p.throwing.launch(Vector2(16242,895),Vector2.DOWN*355)
 	p.throwing.launch(Vector2(16272,895),Vector2.DOWN*355)
-	for i in 180:
-		await physics_frame
-		if growl_times.size()==1:
-			break
-	check(growl_times.size()==1,"simultaneous bed hits share one growl")
-	var first_growl: float = growl_times[0]
-	await frames(120)
-	p.throwing.launch(Vector2(16257,895),Vector2.DOWN*355)
-	await frames(75)
-	check(growl_times.size()==1,"a bed hit inside the cooldown stays quiet")
-	while gallery.elapsed<first_growl+3.95:
-		await physics_frame
-	p.throwing.launch(Vector2(16257,895),Vector2.DOWN*355)
-	for i in 180:
-		await physics_frame
-		if growl_times.size()==2:
-			break
-	check(growl_times.size()==2 and growl_times[1]-first_growl>3.0,
-		"the next bed hit answers only after more than three seconds")
+	await frames(190)
+	check(growl_times.size()==1 and gallery.well_drops==5,"no repeat after reset or simultaneous drops")
 	world.reset()
 	await frames(12)
 	world.checkpoint = Vector2(19890,1005)
@@ -256,7 +234,7 @@ func crash_run(c) -> void:
 	check(c.state==c.State.BROKEN and c.wall.collision_layer==0,"gate opens")
 	check(not c.wreck.visible and not c.debris.is_empty(),"boards detach before cart lands")
 	await frames(28)
-	check(not observer.is_active(),"impact precedes watcher")
+	check(not observer.is_active(),"impact leaves the wall clear")
 	if c.heavy:
 		check(world.descent.visible and world.descent.modulate.a<0.3,
 			"impact dust subdues the painting")
@@ -278,16 +256,14 @@ func crash_run(c) -> void:
 	check(not mural_leaked,"timber gate hides the second mural and all four lights until it breaks")
 	check(world.descent.visible and world.descent.sconce_lights().size()==4,
 		"breaking the loaded cart reveals the mural and its rock lighting together")
-	check(observer.is_awake() and observer.goal_look.y > 0.9 and observer.goal_look.x > 0,
-		"watcher looks down at broken boards")
 	check(observer.theme_player.playing and observer.theme_player.stream.resource_path.get_file()=="watch_crash.wav",
-		"gate crash wakes the growl score")
-	await shot("crash-watch")
-	await frames(52)
-	check(observer.goal_look.x < -0.9 and world.workings.can_appear(observer.spot),"gaze turns to miner in darkness")
-	await frames(245)
-	check(observer.tension > 0.9 and observer.blinks_seen == 1 and world.workings.watcher_in_frame(observer.spot),
-		"growl follows blink within cart camera")
+		"gate crash plays the growl score")
+	await shot("crash-wall")
+	var clear := true
+	for frame in 297:
+		clear = clear and not observer.is_active() and not gallery.eyes.is_active()
+		await physics_frame
+	check(clear and observer.tension > 0.9,"growl without eyes over the mural")
 	await shot("crash-growl")
 
 func exercise_room(c,already_at_room := false) -> void:
@@ -687,7 +663,10 @@ func depths() -> void:
 	await move_to(26860,80)
 	await aim_at(latch,107)
 	await shot("raft")
-	for i in 600:
+	await frames(490)
+	check(gallery.progress[3]>0.4 and gallery.progress[3]<0.65 and gallery.aboard(gallery.platforms[1]),"quiet drift carries passenger")
+	await shot("drift")
+	for i in 750:
 		await physics_frame
 		if gallery.done(3):
 			break
