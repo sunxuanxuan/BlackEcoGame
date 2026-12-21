@@ -50,6 +50,10 @@ var eye_lever_look := false
 var eye_closing := false
 var eye_gaze_lock := 0.0
 var lift_echo := 0.0
+var wheel_at := INF
+var handle_at := INF
+var docked_at := INF
+var repeating_hint := false
 var well_drops := 0
 const CALL := LIP+Vector2(-307,-124)
 var deck: StaticBody2D
@@ -108,10 +112,13 @@ func build(world) -> void:
 func _ready() -> void:
 	eyes.attach_theme(self)
 	z_index = -1
-	prompt.size = Vector2(720,60)
-	prompt.position = LIP+Vector2(-97,-327)
+	prompt.text = "E  下井"
+	prompt.size = Vector2(180,44)
+	prompt.position = LIP+Vector2(62,43)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_font_size_override("font_size",26)
+	prompt.add_theme_font_size_override("font_size",24)
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt.modulate.a = 0
 	prompt.hide()
 	add_child(prompt)
 	toss.impact.connect(probe)
@@ -136,6 +143,11 @@ func restore(at: Vector2) -> void:
 	eye_closing = false
 	eye_gaze_lock = 0.0
 	lift_echo = 0
+	wheel_at = INF
+	handle_at = INF
+	docked_at = INF
+	repeating_hint = false
+	prompt.modulate.a = 0
 	travel = 0
 	released = false
 	cage_y = 627
@@ -181,6 +193,9 @@ func listen(wave: Dictionary) -> void:
 	var sill := Geometry2D.get_closest_point_to_segment(wave.p,LIP-Vector2(236,2),LIP-Vector2(0,2))
 	listen_at(wave,sill,func(): lift_echo = 1.5)
 
+func glow(p: Vector2,local_radius := INF) -> float:
+	return maxf(super.glow(p,local_radius),cart.reply_at(p,minf(local_radius,64)))
+
 func shade(p: Vector2) -> float:
 	return maxf(patina(p),glow(p))
 
@@ -191,9 +206,10 @@ func probe(kind: String,p: Vector2) -> void:
 			well_bed_response(p)
 		elif p.x>=LIP.x and answer<0 and miner.position.x>cart.gate.x:
 			answer = 0
-		elif p.x>=LIP.x and knocks==3 and not released:
-			after(0.24,LIP+Vector2(152,-338),PULLEY,0.74)
-			after(0.67,CALL,IRON,0.98)
+		elif p.x>=LIP.x and knocks==3 and not released and elapsed>handle_at+1.5:
+			repeating_hint = true
+			wheel_at = elapsed+0.24
+			handle_at = elapsed+0.67
 		elif bridge.fall<0 and p.x>SEAT.x and p.x<bridge.base.x:
 			after(0.13,SEAT+Vector2(-6,-7),IRON,0.55,0.72)
 			after(0.49,bridge.base+Vector2(-5,-7),WOOD,0.46,0.85)
@@ -231,7 +247,8 @@ func contact(a: Vector2,b: Vector2,hit: Dictionary) -> bool:
 	if not released and knocks==REPLY.size() and near_segment(CALL,a,b,49):
 		released = true
 		flash(CALL,IRON,1.0,0.77)
-		after(0.32,LIP+Vector2(152,-338),WHEEL,0.66)
+		handle_at = INF
+		wheel_at = elapsed+0.32
 		return true
 	if obj and obj.is_in_group("shaft_bed") and b.x>=LIP.x:
 		toss.impact.emit("pit",b)
@@ -334,8 +351,8 @@ func advance(dt: float) -> void:
 				eye_wake = answer + WatcherEyes.OPEN_TIME
 			knocks += 1
 			if knocks==3:
-				after(0.83,LIP+Vector2(149,-338),WHEEL,0.67,0.74)
-				after(1.21,CALL,IRON,0.94,0.72)
+				wheel_at = elapsed+0.83
+				handle_at = elapsed+1.21
 		if eye_wake>=0 and answer>=eye_wake and not eye_woke:
 			eye_woke = true
 			toss.sound(WATCH,WELL_EYE,-15,1.0)
@@ -350,6 +367,17 @@ func advance(dt: float) -> void:
 			if eye_gaze_lock<=0.0:
 				toss.sound(GAZE,WELL_EYE,-20,1.0)
 				eye_gaze_lock = 0.35
+	# The shaft knocks are echoes. A bearing or handle answering them catches
+	# a short edge of light without sending a new survey wave through the rig.
+	if elapsed-dt<wheel_at and wheel_at<=elapsed:
+		if released:
+			toss.sound(WHEEL,WELL_WHEEL,-11.4,1.0)
+		elif repeating_hint:
+			toss.sound(PULLEY,WELL_WHEEL,-10.4,1.0)
+		else:
+			toss.sound(WHEEL,WELL_WHEEL,-11.3,0.74)
+	if elapsed-dt<handle_at and handle_at<=elapsed:
+		toss.sound(IRON,CALL,-7.8,1.0 if repeating_hint else 0.72)
 	if released and answer>=4.64 and travel<1:
 		if travel==0:
 			toss.sound(PULLEY,LIP,-7,0.7)
@@ -361,15 +389,15 @@ func advance(dt: float) -> void:
 		if travel==1:
 			deck.collision_layer = 1
 			rail_stop.collision_layer = 1
-			flash(LIP+Vector2(39,-4),IRON,0.92,0.71,6)
+			docked_at = elapsed
+			toss.sound(IRON,LIP+Vector2(39,-4),-8,0.71)
 	if answer>=6.4 and not eye_closing:
 		eye_closing = true
 		eyes.start_closing()
 	mine.workings.keep_in_darkness(eyes)
 	var offset: Vector2 = miner.position-LIP
 	prompt.visible = travel==1 and offset.x>21 and offset.x<286 and absf(offset.y)<6 and miner.is_on_floor()
-	prompt.text = "E    下井"
-	prompt.modulate.a = 0.78
+	prompt.modulate.a = move_toward(prompt.modulate.a,0.78,dt*4.8) if prompt.visible else 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not prompt.visible or mine.transitioning or not event is InputEventKey:
@@ -560,47 +588,57 @@ func draw_hoist() -> void:
 	draw_line(SEAT,SEAT+Vector2(0,-33),ink(s),7,true)
 	iron_strap(SEAT+Vector2(0,-16),Vector2(1,0),32,7,light(SEAT),2)
 
+func lift_cue(at: float,hold: float,end: float) -> float:
+	var age := elapsed-at
+	return smoothstep(0.0,0.08,age)*(1-smoothstep(hold,end,age))
+
 func draw_lift() -> void:
 	var moving: bool = travel>0 and travel<1 or mine.transitioning
-	var a := maxf(smoothstep(0,1,lift_echo)*0.68,0.76 if moving else 0.0)
 	var base := LIP+Vector2(152,cage_y)
-	var axle := LIP+Vector2(152,-338)
-	var drum := WELL_DRUM
-	var reply := smoothstep(3.8,4.5,answer)*(1-smoothstep(5.5,7.4,answer))
-	var brake := maxf(maxf(shade(CALL),a*0.63),maxf(reply,glow(drum)))
-	timber(drum-Vector2(0,173),drum+Vector2(0,186),27,maxf(a*0.38,brake*0.72))
-	timber(axle+Vector2(-520,-45),axle+Vector2(206,-45),27,maxf(a*0.53,glow(axle)))
-	timber(drum-Vector2(0,24),axle-Vector2(0,36),12,a*0.53)
+	var wheel := lift_cue(wheel_at,0.2,0.82)
+	var handle := lift_cue(handle_at,0.78,2.13)
+	var dock := lift_cue(docked_at,0.6,1.64) if not mine.transitioning else 0.0
+	var sill := smoothstep(0,1,lift_echo)
+	# Keep the fixed frame in torchlight. An ordinary probe locates the lip
+	# without tracing both guide rails down the entire shaft.
+	timber(WELL_DRUM-Vector2(0,173),WELL_DRUM+Vector2(0,186),27,0)
+	timber(WELL_WHEEL+Vector2(-520,-45),WELL_WHEEL+Vector2(206,-45),27,0)
+	timber(WELL_DRUM-Vector2(0,24),WELL_WHEEL-Vector2(0,36),12,0)
 	for side in [-1,1]:
-		var guide := axle+Vector2(161*side,0)
-		timber(guide,guide+Vector2(0,1580),14,a*0.38)
+		var guide := WELL_WHEEL+Vector2(161*side,0)
+		timber(guide,guide+Vector2(0,1580),14,0)
 		for i in 8:
 			var foot := guide+Vector2(0,82+i*188)
-			timber(foot,foot+Vector2(side*44,-24),13,a*0.32)
+			timber(foot,foot+Vector2(side*44,-24),13,0)
+	if travel==0 and sill>0:
+		charcoal_stroke(LIP,LIP+Vector2(0,124),4,sill*0.46)
 	var spool := cage_y/17
-	chain(drum,axle,maxf(a,reply*0.42),spool)
-	chain(axle,base-Vector2(0,256),a,spool)
+	var pull := 0.32 if moving else 0.0
+	chain(WELL_DRUM,WELL_WHEEL,maxf(pull*0.6,wheel*0.43),spool)
+	chain(WELL_WHEEL,base-Vector2(0,256),pull,spool)
 	if mine.transitioning:
 		for k in 24:
 			var drop := fposmod(elapsed*0.75+k*0.13,1)
 			var p := base+Vector2(sin(k*2.14)*(184+k*8),260-drop*880)
 			charcoal_stroke(p,p+Vector2(-3,-15-12*closure),2.4,0.25*sin(drop*PI))
-	gear(axle,36,cage_y/36,maxf(a,shade(axle)),a)
-	gear(drum,43,cage_y/43,maxf(brake,a),a)
-	var lever := drum+(CALL-drum).rotated(1.17 if released else 0.08*reply*sin(elapsed*26))
-	timber(drum,lever,9,brake)
+	var turn := smoothstep(0,0.4,elapsed-wheel_at)*0.46
+	gear(WELL_WHEEL,36,cage_y/36+turn,maxf(shade(WELL_WHEEL),maxf(pull,wheel*0.73)),wheel)
+	var brake := maxf(patina(CALL),maxf(handle*0.88,glow(CALL)*0.66))
+	gear(WELL_DRUM,43,cage_y/43,maxf(pull*0.68,maxf(shade(WELL_DRUM),brake*0.55)))
+	var lever := WELL_DRUM+(CALL-WELL_DRUM).rotated(1.17 if released else 0.08*handle*sin(elapsed*26))
+	timber(WELL_DRUM,lever,9,brake*0.73)
+	if brake>0:
+		draw_line(lever.lerp(WELL_DRUM,0.29),lever,ink(brake),9,true)
 	if travel>0:
-		cage(base,maxf(a,maxf(glow(base),light(base-Vector2(0,127))*0.31)),closure,false)
-	if answer<0:
-		var t := fposmod(elapsed,3.3)
-		draw_circle(LIP+Vector2(27+63*t,163*t*t),3.6,ink(a*(1-smoothstep(0.6,1.48,t))))
+		var landing := maxf(dock,maxf(sill,glow(base)))
+		var frame := maxf(0.38 if moving else 0.0,maxf(landing*0.33,light(base-Vector2(0,127))*0.29))
+		cage(base,frame,closure,false)
+		var edge := maxf(0.48 if moving else 0.0,landing*0.76)
+		draw_line(base-Vector2(152,0),base+Vector2(152,0),ink(edge),4,true)
 
 func draw_cage_front(ci: CanvasItem) -> void:
 	if closure<=0.0:
 		return
-	var moving: bool = travel>0 and travel<1 or mine.transitioning
-	var a := maxf(smoothstep(0,1,lift_echo)*0.68,0.76 if moving else 0.0)
 	var base := LIP+Vector2(152,cage_y)
-	a = maxf(a,maxf(glow(base),light(base-Vector2(0,127))*0.31))
 	for side in [-1,1]:
-		cage_mesh_side(ci,side,base+Vector2(131*side,0),a,closure)
+		cage_mesh_side(ci,side,base+Vector2(131*side,0),0.5,closure)

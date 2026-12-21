@@ -208,7 +208,7 @@ func segment_echo(a: Vector2,b: Vector2,local_radius := INF) -> float:
 		if r>front:
 			continue
 		var edge := smoothstep(0,16,front-r)*(1-smoothstep(w.reach*0.6,w.reach,r))
-		result = maxf(result,edge*minf(1,w.power*1.22)*(1-smoothstep(0.62,1.85,age)))
+		result = maxf(result,edge*w.get("opacity",1.0)*minf(1,w.power*1.22)*(1-smoothstep(0.62,1.85,age)))
 	return result
 
 func wood_grain(a: Vector2,b: Vector2,spread: float,lit: float,seed := 0,passes := 2,width := 2.0) -> void:

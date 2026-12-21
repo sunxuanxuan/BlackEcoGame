@@ -2,6 +2,7 @@ shader_type canvas_item;
 #include "res://charcoal.gdshaderinc"
 #include "res://sealed_light.gdshaderinc"
 uniform vec2 landmarks[3];
+uniform float gate_echo = 0.0;
 
 void vertex() {
     rock_uv = (MODEL_MATRIX * vec4(VERTEX,0.0,1.0)).xy;
@@ -11,6 +12,10 @@ void fragment() {
     vec2 p = rock_uv;
     float local = carried_light(p);
     float room = firelight(p);
+    if (gate_echo>0.0 && p.y<=landmarks[0].y && COLOR.r<=COLOR.b+0.5) {
+        vec2 edge = (p-landmarks[0]+vec2(0.0,393.0))/vec2(610.0,535.0);
+        local = max(local,gate_echo*(1.0-smoothstep(0.73,1.12,length(edge))));
+    }
     if (max(local,room)<0.002 || p.y>2010.0) discard;
     float dust = soot(floor(p*0.64));
     float stain = wash(p/vec2(19.0,113.0));

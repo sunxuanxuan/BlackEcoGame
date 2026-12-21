@@ -17,6 +17,8 @@ var charge := 0.0
 var aim := Vector2.RIGHT
 var stones: Array[Dictionary] = []
 var waves: Array[Dictionary] = []
+var rebound_opacity := 1.0
+var impact_opacity := 1.0
 
 func active() -> bool:
 	return aiming or elapsed >= 0
@@ -149,8 +151,12 @@ func tick(delta: float) -> void:
 				elif absf(n.x)>0.65:
 					kind = "wall"
 				var power := clampf(speed/660,0.14,1)
+				# Both the ordinary and machinery contacts can emit a ripple.
+				# Keep the visual attenuation local to this one collision.
+				impact_opacity = 1.0 if s.hits==0 else rebound_opacity
 				if not machinery or not machinery.bounce_contact(hit.collider,s.p,power):
 					strike(s.p,n,kind,power,s.hits==0)
+				impact_opacity = 1.0
 				s.hits += 1
 				s.quiet = 0.085
 			var bounce := 0.56 if absf(n.x)>0.75 else 0.43
@@ -196,7 +202,7 @@ func ripple(origin: Vector2,power: float) -> Dictionary:
 		var hit := space.intersect_ray(ray)
 		limits[i] = origin.distance_to(hit.position) if hit else reach+2
 	limits[ARC_STEPS] = limits[0]
-	var wave := {"p":origin,"age":0.0,"power":power,"reach":reach,"limits":limits,"arrivals":[]}
+	var wave := {"p":origin,"age":0.0,"power":power,"opacity":impact_opacity,"reach":reach,"limits":limits,"arrivals":[]}
 	if machinery:
 		machinery.listen(wave)
 	return wave
@@ -245,7 +251,7 @@ func update_front(wave: Dictionary) -> void:
 		wave.front.queue_free()
 		wave.erase("front")
 		return
-	EchoWave.write_front(wave.front.material,wave.reach,wave.power,wave.age)
+	EchoWave.write_front(wave.front.material,wave.reach,wave.power*wave.get("opacity",1.0),wave.age)
 
 func strike(p: Vector2,n: Vector2,kind: String,power: float,first: bool) -> void:
 	impact.emit(kind,p)
@@ -289,6 +295,7 @@ func _draw() -> void:
 		draw_circle(s.p,4.2,Color(1,1,1,1-smoothstep(170,520,s.p.y-miner.position.y)))
 	for w in waves:
 		var t: float = w.age
+		var opacity: float = w.get("opacity",1.0)
 		for line in w.lines:
 			if line.size()<2:
 				continue
@@ -296,6 +303,6 @@ func _draw() -> void:
 			for i in line.size():
 				var age: float = t-i*0.012
 				var fade := smoothstep(0.0,0.065,age)*(1-smoothstep(0.26,1.24,age))
-				var alpha: float = fade*(1-smoothstep(19,36,i))*(0.57+0.29*w.power)
+				var alpha: float = fade*opacity*(1-smoothstep(19,36,i))*(0.57+0.29*w.power)
 				colors.append(Color(1,1,1,alpha))
 			draw_polyline_colors(line,colors,3.2,true)

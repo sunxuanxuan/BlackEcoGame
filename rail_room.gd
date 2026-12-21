@@ -41,6 +41,7 @@ var press := 0.0
 var tremor := 0.0
 var rattle := 0.0
 var twitch := 0.0
+var replies: Array[Dictionary] = []
 
 # Visual fragments only, in gate-local coordinates. Integrate on the same
 # fixed clock as the cart. A corner hitting the floor also changes the spin.
@@ -120,6 +121,7 @@ func build(world,host) -> void:
 	world.strata.add_child(wreck)
 
 func restore(cleared: bool) -> void:
+	replies.clear()
 	debris.clear()
 	state = State.BROKEN if cleared else State.PARKED
 	wall.collision_layer = 0 if cleared else 1
@@ -167,36 +169,69 @@ func target(pointer: Vector2) -> Vector2:
 			return p
 	return Vector2.ZERO
 
+# On the loaded line a sound travelling through metal catches just the
+# receiving edge. It cannot start another survey wave or reveal both tracks.
+func answer(delay: float,at: Vector2,clip: AudioStream,power := 0.55,pitch := 1.0) -> void:
+	if not heavy:
+		if delay>0:
+			hall.after(delay,at,clip,power,pitch)
+		else:
+			hall.flash(at,clip,power,pitch)
+		return
+	replies.append({"at":at,"age":-delay,"clip":clip,"power":power,"pitch":pitch})
+
+func advance_replies(dt: float) -> void:
+	for i in range(replies.size()-1,-1,-1):
+		var note := replies[i]
+		var before: float = note.age
+		note.age += dt
+		if before<=0 and note.age>0:
+			hall.toss.sound(note.clip,note.at,-20+note.power*13,note.pitch)
+		if note.age>1.18:
+			replies.remove_at(i)
+
+func reply_at(p: Vector2,radius := 64.0) -> float:
+	var level := 0.0
+	for note in replies:
+		if note.age<=0:
+			continue
+		var d := p.distance_to(note.at)
+		if d>radius:
+			continue
+		var fade := smoothstep(0,0.08,note.age)*(1-smoothstep(0.31,1.18,note.age))
+		level = maxf(level,note.power*fade*(1-smoothstep(8,radius,d)))
+	return level
+
 func gate_hit(p: Vector2) -> void:
 	rattle = 0.5
 	hall.flash(p,hall.WOOD,0.86,0.61,6)
 	# One short answer above and behind the player. No trace to the controls.
-	hall.after(0.39,track(847 if not heavy or latched else 657,false),hall.IRON,0.62,1.21)
+	answer(0.39,track(847 if not heavy or latched else 657,false),hall.IRON,0.62,1.21)
 
 func test_plate(p: Vector2) -> void:
 	hall.flash(p,hall.IRON,0.78,0.87)
 	if state==State.PARKED and not latched:
 		tremor = 0.85
-		hall.after(0.16,drum,hall.PULLEY,0.59,1.13)
-		hall.after(0.36,bridge_tip(),hall.IRON,0.55,0.82)
+		answer(0.16,drum,hall.PULLEY,0.59,1.13)
+		answer(0.36,bridge_tip(),hall.IRON,0.55,0.82)
 
 func probe_rail(x: float,branch: bool) -> void:
 	var p := track(x,branch)
 	hall.flash(p,hall.IRON,0.74,0.97)
 	if x>=FORK-89 and x<FORK+30:
-		hall.after(0.25,lever,hall.IRON,0.49,1.12)
+		answer(0.25,lever,hall.IRON,0.49,1.12)
 		return
 	if x<FORK-30:
-		hall.after(0.23,p.move_toward(start,154),hall.WHEEL,0.51,1.2)
+		answer(0.23,p.move_toward(start,154),hall.WHEEL,0.51,1.2)
 		return
 	if branch:
-		hall.after(0.34,track(SIDING,true),hall.PULLEY if heavy else hall.WHEEL,0.68,1.33)
+		answer(0.34,track(SIDING,true),hall.PULLEY if heavy else hall.WHEEL,0.68,1.33)
 	elif heavy and not latched and x<=STOP:
-		hall.after(0.28,track(STOP,false),hall.IRON,0.64,0.68)
+		answer(0.28,track(STOP,false),hall.IRON,0.64,0.68)
 	else:
 		if x<RUN-300:
-			hall.after(0.19,track(x+165,false),hall.WHEEL,0.45,1.13)
-		hall.after(0.44,track(RUN,false),hall.WOOD,0.64,0.61)
+			answer(0.19,track(x+165,false),hall.WHEEL,0.45,1.13)
+		answer(0.44,track(RUN,false),hall.WOOD,0.64,0.61)
 
 func contact(a: Vector2,b: Vector2,obj) -> bool:
 	var x := b.x-x0
@@ -215,8 +250,8 @@ func contact(a: Vector2,b: Vector2,obj) -> bool:
 		hall.flash(lever,hall.IRON,0.85,1.19)
 		if state==State.PARKED:
 			side = not side
-			hall.after(0.24,track(FORK,false),hall.PULLEY,0.93,0.79)
-			hall.after(0.48,track(FORK+131,side),hall.IRON,0.57,1.16)
+			answer(0.24,track(FORK,false),hall.PULLEY,0.93,0.79)
+			answer(0.48,track(FORK+131,side),hall.IRON,0.57,1.16)
 		return true
 	if state==State.PARKED and hall.near_segment(brake,a,b,49):
 		state = State.ROLLING
@@ -228,7 +263,7 @@ func contact(a: Vector2,b: Vector2,obj) -> bool:
 		twitch = 0.53
 		hall.flash(b,hall.IRON,0.78,0.83)
 		if b.y>=point.y-51 and state==State.PARKED:
-			hall.after(0.19,brake,hall.WHEEL,0.56,0.82)
+			answer(0.19,brake,hall.WHEEL,0.56,0.82)
 		return true
 	if heavy:
 		if x>SIDING-92 and x<SIDING+98 and absf(b.y-track(SIDING,true).y)<23:
@@ -237,11 +272,11 @@ func contact(a: Vector2,b: Vector2,obj) -> bool:
 		if not latched:
 			if hall.strikes_line(a,b,track(FAR,false),bridge_tip()):
 				hall.flash(b,hall.IRON,0.88,0.77)
-				hall.after(0.25,pulley,hall.PULLEY,0.6)
+				answer(0.25,pulley,hall.PULLEY,0.6)
 				return true
 			if hall.strikes_line(a,b,drum,pulley) or hall.strikes_line(a,b,drum,track(SIDING,true)) or hall.strikes_line(a,b,pulley,bridge_tip()):
 				hall.flash(b,hall.IRON,0.84,1.16)
-				hall.after(0.32,drum if x<FAR-95 else pulley,hall.PULLEY,0.62)
+				answer(0.32,drum if x<FAR-95 else pulley,hall.PULLEY,0.62)
 				return true
 	elif hall.near_segment(track(SIDING,true)-Vector2(0,28),a,b,42):
 		hall.flash(b,hall.WHEEL,0.72,1.43)
@@ -260,14 +295,14 @@ func arrive() -> void:
 	clock = 0
 	if side or (heavy and not latched):
 		state = State.STOPPED
-		hall.flash(point,hall.PULLEY if side else hall.IRON,1.08,0.7)
+		answer(0,point,hall.PULLEY if side else hall.IRON,1.08,0.7)
 		if side and heavy:
-			hall.after(0.21,drum,hall.PULLEY,0.92,0.7)
-			hall.after(0.46,pulley,hall.IRON,0.75,0.94)
+			answer(0.21,drum,hall.PULLEY,0.92,0.7)
+			answer(0.46,pulley,hall.IRON,0.75,0.94)
 		elif not side:
-			hall.after(0.29,track(FAR,false),hall.IRON,0.8,0.87)
-			hall.after(0.58,bridge_tip(),hall.PULLEY,0.75)
-			hall.after(0.86,pulley,hall.IRON,0.62)
+			answer(0.29,track(FAR,false),hall.IRON,0.8,0.87)
+			answer(0.58,bridge_tip(),hall.PULLEY,0.75)
+			answer(0.86,pulley,hall.IRON,0.62)
 		return
 	state = State.BROKEN
 	debris = split_boards(1.0)
@@ -284,6 +319,7 @@ func arrive() -> void:
 	hall.toss.sound(hall.DEEP,gate,-10,1.08)
 
 func advance(dt: float) -> void:
+	advance_replies(dt)
 	clock += dt
 	blade = move_toward(blade,float(side),4.3*dt)
 	rattle = maxf(0,rattle-dt)
@@ -315,8 +351,8 @@ func advance(dt: float) -> void:
 			press = smoothstep(0.12,1.28,clock)
 			if press>=1 and not latched:
 				latched = true
-				hall.flash(track(STOP,false),hall.IRON,1.13,0.62,9)
-				hall.after(0.19,track(FAR,false),hall.WHEEL,0.74)
+				answer(0,track(STOP,false),hall.IRON,1.13,0.62)
+				answer(0.19,track(FAR,false),hall.WHEEL,0.74)
 		if clock>=(1.85 if weighted else 1.04):
 			state = State.RETURNING
 			clock = 0
@@ -332,11 +368,14 @@ func advance(dt: float) -> void:
 				state = State.PARKED
 				last_beat = 0
 				speed = 0
-				hall.flash(brake,hall.IRON,0.8,1.13)
+				answer(0,brake,hall.IRON,0.8,1.13)
 	point = track(distance,side)
 	if absf(distance-last_beat)>=85:
 		last_beat = distance
-		hall.flash(point+Vector2.UP*8,hall.WHEEL,0.68,0.72+speed/1100)
+		if heavy:
+			hall.toss.sound(hall.WHEEL,point+Vector2.UP*8,-11.16,0.72+speed/1100)
+		else:
+			hall.flash(point+Vector2.UP*8,hall.WHEEL,0.68,0.72+speed/1100)
 
 func draw() -> void:
 	for step in STEPS:
@@ -346,14 +385,16 @@ func draw() -> void:
 		hall.draw_rect(Rect2(u,Vector2(v.x-u.x,14)),Color.BLACK)
 		hall.wood_grain(Vector2(u.x+11,u.y+5),Vector2(v.x-11,u.y+5),2.2,hall.light(u.lerp(v,0.5)),int(step.x)+29,2,1.7)
 		hall.draw_line(u,v,hall.ink(a),3.6,true)
-		hall.draw_line(u+Vector2(0,12),v+Vector2(0,12),hall.ink(0.48*a),2,true)
+		if not heavy:
+			hall.draw_line(u+Vector2(0,12),v+Vector2(0,12),hall.ink(0.48*a),2,true)
 	draw_track(track(-104,false),track(FORK,false))
 	draw_track(track(FORK+95,true),track(SIDING-91 if heavy else SIDING,true))
 	draw_track(track(FORK+95,false),track(STOP,false))
 	draw_track(track(FAR,false),track(RUN+40,false))
 	var joint := track(FORK,false)
 	var blade_end := track(FORK+96,false).lerp(track(FORK+96,true),blade)
-	draw_track(joint,blade_end,1 if blade!=float(side) else 0)
+	if not heavy:
+		draw_track(joint,blade_end,1 if blade!=float(side) else 0)
 	draw_switch(joint,blade_end)
 	if heavy:
 		draw_hoist()
@@ -396,10 +437,20 @@ func draw_track(u: Vector2,v: Vector2,motion := 0.0) -> void:
 	for i in n+1:
 		var p := u.lerp(v,float(i)/n)
 		var a := maxf(motion,hall.shade(p))
+		if heavy:
+			# A narrow highlight under the axles travels with the selected
+			# rail. Wheel beats retain their sound without relighting the lever.
+			if state in [State.ROLLING,State.RETURNING] and absf(p.x-point.x)<144:
+				if absf(p.y-track(p.x-x0,side).y)<4:
+					a = maxf(a,0.58*(1-smoothstep(53,144,absf(p.x-point.x))))
+			a = minf(a,0.79)
 		path.append(p)
 		colors.append(hall.ink(a*0.86))
-		bed.append(hall.ink(a*0.37))
+		if not heavy:
+			bed.append(hall.ink(a*0.37))
 	hall.draw_polyline_colors(path,colors,3.7,true)
+	if heavy:
+		return
 	for i in path.size():
 		path[i] += down*10
 	hall.draw_polyline_colors(path,bed,2.1,true)
@@ -408,18 +459,26 @@ func draw_switch(joint: Vector2,blade_end: Vector2) -> void:
 	var foot := joint-Vector2(44,14)
 	var grip := lever+Vector2(48*blade-24,4)
 	var a := maxf(hall.patina(grip),hall.segment_echo(foot,grip))
+	if heavy:
+		a = maxf(a,reply_at(lever))
 	var b := maxf(hall.shade(joint),a*0.82)
 	var switching := blade!=float(side)
 	if switching:
 		a = 0.95
 		b = 0.98
+	if heavy:
+		a = minf(a,0.71)
+		b = minf(b,0.8)
 	hall.iron_strap(foot+Vector2(-20,8),Vector2(1,0),34,7,hall.light(foot+Vector2(-20,8)),2)
 	hall.draw_line(foot,grip,Color.BLACK,9,true)
 	hall.draw_line(foot,grip,hall.ink(a*0.61),4,true)
 	hall.draw_line(grip,grip.lerp(foot,0.18),hall.ink(a),10,true)
 	hall.draw_line(foot,joint,hall.ink(b),4,true)
-	hall.gear(foot,11,blade,b,1.0 if switching else 0.0)
-	hall.draw_line(joint,blade_end,hall.ink(b),5,true)
+	hall.gear(foot,11,blade,b*0.53 if heavy else b,1.0 if switching else 0.0)
+	if heavy:
+		draw_track(joint,blade_end,b)
+	else:
+		hall.draw_line(joint,blade_end,hall.ink(b),5,true)
 
 func draw_buffer(p: Vector2) -> void:
 	var a: float = hall.shade(p)
@@ -440,25 +499,37 @@ func draw_hoist() -> void:
 		moving = 0.33 if state==State.PARKED else 0.72
 	var plate := track(SIDING,true)
 	var base := track(STOP,false)
-	var bridge_motion := 0.0 if latched else moving
+	var bridge_motion := 0.0 if latched else maxf(moving,reply_at(tip)*0.6)
+	# Hold the single joined rail while the plate springs back. The wheels
+	# still have a bearing surface when they first roll onto the plate.
+	if latched and side:
+		if state==State.STOPPED:
+			bridge_motion = 0.65
+		elif state==State.RETURNING:
+			bridge_motion = 0.65*(1-smoothstep(0,0.72,clock))
 	draw_track(tip,pivot,bridge_motion)
-	var a := maxf(moving,hall.shade(plate))
+	var a := minf(0.75,maxf(moving,hall.shade(plate)))
+	if side:
+		a = maxf(a,0.54*smoothstep(SIDING-186,SIDING-105,distance))
 	hall.draw_line(plate-Vector2(91,0),plate+Vector2(96,0),Color.BLACK,18,true)
 	hall.wood_grain(plate-Vector2(85,0),plate+Vector2(89,0),6.4,hall.light(plate),61,2,1.8)
 	hall.iron_strap(plate+Vector2(84,-4),Vector2(1,0),25,7,hall.light(plate+Vector2(84,-4)),2)
 	hall.draw_line(plate-Vector2(91,0),plate+Vector2(96,0),hall.ink(a),4,true)
-	hall.draw_line(plate-Vector2(91,-13),plate+Vector2(96,13),hall.ink(a*0.55),3,true)
-	hall.chain(plate,drum,moving,press*4)
-	hall.chain(drum,pulley,moving,press*4)
-	hall.chain(pulley,tip,moving,press*4)
+	# Give the weight and the bridge the brightest edges. The chain and
+	# sprockets show how they are linked at a lower contrast.
+	var tension := moving*0.48
+	hall.chain(plate,drum,tension,press*4)
+	hall.chain(drum,pulley,tension,press*4)
+	hall.chain(pulley,tip,tension,press*4)
 	for p in [drum,pulley]:
-		hall.gear(p,21,press*4,maxf(moving,hall.shade(p)),moving)
-	# The counterweight can rebound independently once the bridge is locked.
-	hall.gear(pivot,21,pivot.angle_to_point(tip),maxf(bridge_motion,hall.shade(pivot)),bridge_motion)
-	var b := maxf(moving,hall.shade(base))
+		hall.gear(p,21,press*4,maxf(tension,hall.shade(p)*0.65))
+	hall.gear(pivot,21,pivot.angle_to_point(tip),maxf(bridge_motion,hall.shade(pivot))*0.62)
+	var b := maxf(bridge_motion*0.48,hall.shade(base)*0.72)
+	if not side and state==State.STOPPED:
+		b = maxf(b,0.67*(1-smoothstep(0.45,1.04,clock)))
 	var latch_angle := -1.69 if latched else 0.0
-	hall.draw_line(base,base+Vector2(-8,-63).rotated(latch_angle),hall.ink(b),10,true)
-	hall.gear(base,12,latch_angle,b)
+	hall.draw_line(base,base+Vector2(-8,-63).rotated(latch_angle),hall.ink(b),7,true)
+	hall.gear(base,12,latch_angle,b*0.67)
 
 func wreck_wheel(hub: Vector2,angle: float) -> void:
 	wreck.draw_circle(hub,20,Color.BLACK)
@@ -536,10 +607,11 @@ func draw_cart() -> void:
 		motion *= 1-smoothstep(0.31,1.05,clock)
 	elif state==State.RETURNING:
 		var reel := start-Vector2(76,24)
-		hall.gear(reel,18,distance/14,0.72,1.0)
-		hall.draw_line(reel,track(minf(distance,FORK),side)-Vector2(0,22),hall.ink(0.36),2,true)
+		var cord := 0.17 if heavy else 0.36
+		hall.gear(reel,18,distance/14,0.36 if heavy else 0.72,1.0)
+		hall.draw_line(reel,track(minf(distance,FORK),side)-Vector2(0,22),hall.ink(cord),2,true)
 		if distance>FORK:
-			hall.draw_line(track(FORK,side)-Vector2(0,22),pos-Vector2(0,22),hall.ink(0.36),2,true)
+			hall.draw_line(track(FORK,side)-Vector2(0,22),pos-Vector2(0,22),hall.ink(cord),2,true)
 	pos.x += sin(twitch*36)*twitch*6
 	var body := pos+Vector2(0,-94).rotated(angle)
 	var rear := pos+Vector2(-51,-25).rotated(angle)
@@ -575,13 +647,20 @@ func draw_cart() -> void:
 			var strength: float = surface*(1.0-crush) if side==1 else surface
 			hall.charcoal_stroke(Vector2(65*side,-133),Vector2(51*side,-44),6,strength*0.33)
 			hall.draw_circle(Vector2(63*side,-118),2.4,hall.ink(strength*0.38))
-	hall.draw_polyline(tub,hall.ink(outline),3.5,true)
 	var rim := maxf(outline,tub_hit) if state==State.PARKED else motion
-	hall.draw_line(Vector2(-93,-136),Vector2(93,-136).lerp(Vector2(10,-129),crush),hall.ink(rim),5,true)
+	if heavy and state!=State.BROKEN:
+		# The rim and bottom used to be drawn twice. Let one stroke carry
+		# each edge; keep the heavier stroke on the lip nearest the stone.
+		hall.draw_polyline(tub.slice(0,4),hall.ink(outline*0.83),3,true)
+		hall.draw_line(tub[0],tub[3],hall.ink(rim*0.84),4,true)
+	else:
+		hall.draw_polyline(tub,hall.ink(outline),3.5,true)
+		hall.draw_line(Vector2(-93,-136),Vector2(93,-136).lerp(Vector2(10,-129),crush),hall.ink(rim),5,true)
 	if crush>0:
 		hall.draw_polyline([Vector2(16,-110),Vector2(3,-94),Vector2(20,-90),
 			Vector2(-3,-64)],hall.ink(crush*rim*0.74),3,true)
-	hall.draw_line(Vector2(-81,-43),Vector2(81,-43),hall.ink(outline),4,true)
+	if not heavy or state==State.BROKEN:
+		hall.draw_line(Vector2(-81,-43),Vector2(81,-43),hall.ink(outline),4,true)
 	for k in [-1,1]:
 		var hub := Vector2(51*k,-25)
 		var spin := distance/20+twitch*0.24
@@ -595,7 +674,13 @@ func draw_cart() -> void:
 		if state==State.PARKED:
 			a = maxf(a,hall.glow(rear if k<0 else fore))
 		var wheel_light: float = hall.light(pos+hub.rotated(angle))
-		hall.wheel(hub,20,spin,a,wheel_light,rolling)
+		if heavy and state!=State.BROKEN:
+			hall.draw_circle(hub,20,Color.BLACK)
+			hall.draw_arc(hub,20,0,TAU,32,hall.ink(a*0.77),3,true)
+			if speed>0:
+				hall.draw_line(hub,hub+Vector2.from_angle(spin)*17,hall.ink(a*0.48),2.5,true)
+		else:
+			hall.wheel(hub,20,spin,a,wheel_light,rolling)
 	hall.draw_set_transform(Vector2.ZERO)
 	var foot := start+Vector2(88,21)
 	var handle := foot+(brake-foot).rotated(1.12 if state!=State.PARKED else 0.0)

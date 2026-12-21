@@ -300,6 +300,8 @@ func exercise_room(c,already_at_room := false) -> void:
 		await shoot(-3,0.98,116)
 		await shot("weight")
 		check(c.tremor>0 and not c.latched,"light load cannot latch the bridge")
+		check(c.reply_at(c.drum)>0 and gallery.signals_in_air.all(
+			func(mark): return mark.p.distance_to(c.drum)>75),"plate answers at drum without a new wave")
 	await aim_at(c.brake)
 	check(c.state==c.State.ROLLING,"brake release")
 	await aim_at(c.lever)
@@ -315,7 +317,11 @@ func exercise_room(c,already_at_room := false) -> void:
 	check(c.side==c.heavy,"change points")
 	await shot("blade"+str(x))
 	if c.heavy:
+		var chosen: Vector2 = c.track(c.FORK+131,true)
+		check(c.reply_at(chosen)>0 and c.reply_at(c.track(c.FORK+131,false))==0,
+			"switch highlights only the selected branch")
 		await aim_at(c.brake,480)
+		check(gallery.signals_in_air.is_empty() and c.press>0,"wheel beats do not emit survey waves")
 		await shot("press"+str(x))
 		await frames(720)
 		check(c.state==c.State.PARKED and c.latched and c.press==0,"bridge locked after return")
@@ -455,7 +461,7 @@ func haulage() -> void:
 	check(second.state==second.State.STOPPED and second.press>0,"loaded plate before reset")
 	world.reset()
 	await frames(42)
-	check(gallery.delayed.is_empty() and gallery.pulses.is_empty() and second.press==0 and second.state==second.State.PARKED and not second.latched and not second.side,"checkpoint reconstruction")
+	check(gallery.delayed.is_empty() and gallery.pulses.is_empty() and second.replies.is_empty() and second.press==0 and second.state==second.State.PARKED and not second.latched and not second.side,"checkpoint reconstruction")
 	check(not second.wreck.visible,"restore only cleared wrecks")
 	check(not world.descent.visible and world.descent.sconce_lights().is_empty(),
 		"reset to an earlier checkpoint closes the mural and withdraws its lighting")
@@ -781,7 +787,42 @@ func depths() -> void:
 	check(rear_growls.size()==2,"falling debris never repeats the growl")
 	await hop_to(31055,30550)
 	if not failures:
-		press_e()
-		await frames(277)
-		if current_scene.name!="Ending":
-			failures += 1
+		await enter_sealed()
+
+func enter_sealed() -> void:
+	await shot("depths-exit")
+	press_e()
+	press_e()
+	await frames(120)
+	check(world.transitioning and p.entering and world.blackout.material == null
+		and world.blackout.color.r == 0 and world.blackout.color.a > 0.4,
+		"the mine gate fades to black without daylight")
+	await shot("depths-crossing")
+	await frames(280)
+	if current_scene.name != "SealedGallery":
+		failures += 1
+		push_error("Expected the sealed gallery after the depths")
+		return
+	world = current_scene
+	p = world.miner
+	gallery = world.machinery
+	check(world.chapter == 4 and world.checkpoint == gallery.START and p.is_on_floor()
+		and p.position.distance_to(gallery.START)<8 and p.lit and not gallery.lamps.lit
+		and gallery.stage == gallery.Stage.ENTRY, "arrive with only the torch left of the locked gate")
+	check(not world.transitioning and not p.entering and p.scale == Vector2.ONE
+		and p.throwing.is_processing_unhandled_input() and p.throwing.stones.is_empty()
+		and p.throwing.waves.is_empty(), "fresh controls and no carried stones or echoes")
+	var title = world.chapter_title
+	check(title != null and title.text == "第四章　·　封禁之地" and title.modulate.a > 0.85
+		and world.blackout.color.a == 0, "chapter four title over the playable gallery")
+	await shot("title-four")
+	await aim_at(gallery.boss.position,88)
+	check(gallery.last_hit > 0 and not gallery.delayed.is_empty(), "first throw reaches the iron seal")
+	await move_to(1180)
+	press_e()
+	check(not world.transitioning and gallery.stage == gallery.Stage.ENTRY, "giant gate stays locked")
+	await frames(180)
+	world.reset()
+	await frames(90)
+	check(p.position.distance_to(gallery.START)<8 and not title.visible and not gallery.lamps.lit,
+		"reset stays in chapter four without replaying the title")

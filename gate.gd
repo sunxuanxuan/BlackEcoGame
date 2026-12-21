@@ -43,10 +43,11 @@ func _process(delta: float) -> void:
 		material.set_shader_parameter("strength",1.0-player.gust*0.75 if player.lit else 0.0)
 		material.set_shader_parameter("opening",opening)
 		prompt.modulate.a = move_toward(prompt.modulate.a,0.78 if nearby() else 0.0,delta*5)
-	if mine.transitioning:
+	if mine.transitioning and exit_gate:
+		queue_redraw()
+	if daylight.shader:
 		var center := get_global_transform_with_canvas()*Vector2(0,-113)
 		daylight.set_shader_parameter("origin",center/get_viewport_rect().size)
-		queue_redraw()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and nearby():
@@ -60,24 +61,26 @@ func enter() -> void:
 	player.door_x = position.x
 	player.entering = true
 	player.throwing.sound(preload("res://audio/knock.wav"),position,-6,0.52)
-	daylight.shader = preload("res://daylight.gdshader")
-	var to_gallery: bool = mine.chapter == 1 and not "--demo" in OS.get_cmdline_user_args()
-	if not to_gallery:
+	var legacy_ending: bool = mine.chapter == 1 and "--demo" in OS.get_cmdline_user_args()
+	var destination := "res://sealed.tscn" if mine.chapter == 3 else "res://second.tscn"
+	if legacy_ending:
+		destination = "res://ending.tscn"
+		daylight.shader = preload("res://daylight.gdshader")
 		mine.blackout.material = daylight
-	mine.blackout.color = Color.WHITE
+		mine.blackout.color = Color.WHITE
 	for child in mine.get_children():
 		if child.get_script() == preload("res://cave.gd"):
 			child.set_physics_process(false)
 			create_tween().tween_property(child.music,"volume_db",-58.0,1.65)
 	var tween := create_tween()
 	tween.tween_property(self,"opening",1.0,0.85).set_trans(Tween.TRANS_SINE)
-	if to_gallery:
+	if not legacy_ending:
 		mine.blackout.color = Color(0,0,0,0)
 		tween.parallel().tween_property(mine.blackout,"color:a",1.0,1.25).set_delay(0.3)
 	else:
 		tween.parallel().tween_method((func(value): daylight.set_shader_parameter("exposure",value)),0.0,1.0,1.72).set_delay(0.22)
 	tween.parallel().tween_property(player,"scale",Vector2.ONE*0.78,0.82).set_delay(0.85)
-	tween.tween_callback(func(): get_tree().change_scene_to_file("res://second.tscn" if to_gallery else "res://ending.tscn"))
+	tween.tween_callback(get_tree().change_scene_to_file.bind(destination))
 
 func _draw() -> void:
 	if exit_gate:

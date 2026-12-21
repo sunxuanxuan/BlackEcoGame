@@ -94,6 +94,10 @@ func run() -> void:
 	await scene_changed
 	assert(current_scene.chapter == 1 and current_scene.checkpoint.x == 0)
 	print("Gate, daylight, ending and restart passed")
+	current_scene.queue_free()
+	for frame in 24:
+		OS.delay_msec(10)
+		await process_frame
 	quit()
 
 func make_escape() -> InputEventKey:

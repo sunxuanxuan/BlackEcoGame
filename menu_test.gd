@@ -77,7 +77,7 @@ func run() -> void:
 	root.push_input(accept)
 	await scene_changed
 	assert(current_scene.chapter==1 and current_scene.miner.waking>=0)
-	for scene in ["mine", "second", "depths", "spill_preview"]:
+	for scene in ["mine", "second", "depths", "spill_preview", "sealed"]:
 		if scene != "mine":
 			change_scene_to_file("res://"+scene+".tscn")
 			await scene_changed
@@ -90,7 +90,15 @@ func run() -> void:
 		assert(current_scene == world and world.checkpoint == checkpoint)
 		assert(absf(world.miner.position.x - start.x) < 1.0)
 	print("Number keys do not skip chapters or checkpoints")
+	press_escape()
+	await process_frame
+	assert(paused)
+	root.gui_get_focus_owner().get_parent().get_child(1).pressed.emit()
+	await scene_changed
+	assert(not paused and current_scene.name == "Menu")
 	print("Menu restart cycles passed")
 	current_scene.queue_free()
-	await process_frame
+	for frame in 24:
+		OS.delay_msec(10)
+		await process_frame
 	quit()

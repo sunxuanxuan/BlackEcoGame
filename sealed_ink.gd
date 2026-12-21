@@ -9,12 +9,23 @@ const BOSS := Vector2(0,-226)
 const BOWL := Vector2(0,-234)
 var wicks: Array[Vector2] = []
 var rng := RandomNumberGenerator.new()
-var freed := false
+# Cache the hall on this canvas. Only the moving chains, seal and opening
+# need new draw commands during a release. Both layers share the same ink.
+var hardware := Node2D.new()
+var brush: Node2D = self
+var upper_loose := false
+var lower_loose := false
+var moving_side := 0
+var fall := 1.0
+var freed: bool:
+	get:
+		return upper_loose and lower_loose
 
-func set_freed(value: bool) -> void:
-	if freed!=value:
-		freed = value
-		queue_redraw()
+func set_chains(upper: bool,lower: bool) -> void:
+	if upper_loose!=upper or lower_loose!=lower:
+		upper_loose = upper
+		lower_loose = lower
+		hardware.queue_redraw()
 
 func compose(g: Vector2,w: Vector2,a: Vector2,r: float) -> void:
 	# Composite the relief over the torch, before the structure and stone traces.
@@ -27,28 +38,31 @@ func compose(g: Vector2,w: Vector2,a: Vector2,r: float) -> void:
 	surface.shader = preload("res://sealed_ink.gdshader")
 	surface.set_shader_parameter("landmarks",PackedVector2Array([g,w,a]))
 	material = surface
+	hardware.use_parent_material = true
+	hardware.draw.connect(draw_hardware)
+	add_child(hardware)
 
 func gray(value: float,alpha := 1.0) -> Color:
 	return Color(value/255,value/255,value/255,alpha)
 
 func line(a: Vector2,b: Vector2,value: float,width := 2.0) -> void:
-	draw_line(a,b,gray(value),width,true)
+	brush.draw_line(a,b,gray(value),width,true)
 
 func path(points: PackedVector2Array,value: float,width := 2.0) -> void:
-	draw_polyline(points,gray(value),width,true)
+	brush.draw_polyline(points,gray(value),width,true)
 
 func stone(points: PackedVector2Array,value: float) -> void:
-	draw_colored_polygon(points,gray(value))
+	brush.draw_colored_polygon(points,gray(value))
 
 func distant(points: PackedVector2Array,value: float) -> void:
 	# Green tags stone behind the shaft. Only these faces fade into the haze.
-	draw_colored_polygon(points,Color(value/255,1,0))
+	brush.draw_colored_polygon(points,Color(value/255,1,0))
 
 func arc(p: Vector2,r: float,a: float,b: float,tone: float,width := 2.0) -> void:
-	draw_arc(p,r,a,b,maxi(6,ceili(r*absf(b-a)/8)),gray(tone),width,true)
+	brush.draw_arc(p,r,a,b,maxi(6,ceili(r*absf(b-a)/8)),gray(tone),width,true)
 
 func disc(p: Vector2,r: float,v: float) -> void:
-	draw_circle(p,r,gray(v),true,-1,true)
+	brush.draw_circle(p,r,gray(v),true,-1,true)
 
 func block(x: float,y: float,w: float,h: float,tone: float) -> void:
 	var k := minf(10,minf(w,h)*0.19)
@@ -63,6 +77,7 @@ func block(x: float,y: float,w: float,h: float,tone: float) -> void:
 		line(q,q+Vector2(-k*0.4,rng.randf_range(2,h*0.75)),tone*0.58,1.6)
 
 func _draw() -> void:
+	brush = self
 	rng.seed = 44031
 	wicks.clear()
 	draw_rect(Rect2(-850,-910,9700,3200),Color.RED)
@@ -153,7 +168,7 @@ func bolt(p: Vector2,r: float) -> void:
 	arc(p,r,3.2,5.8,139,2.6)
 	disc(p,r*0.47,62)
 
-func chain(a: Vector2,b: Vector2,sag: float,size: float) -> void:
+func chain(a: Vector2,b: Vector2,sag: float,size: float,glint := 0.0) -> void:
 	var count := ceili(a.distance_to(b)/size)
 	var p := a
 	for i in count:
@@ -169,12 +184,12 @@ func chain(a: Vector2,b: Vector2,sag: float,size: float) -> void:
 				loop.append(p-n*cos(k*PI/8)-d*size*0.35*sin(k*PI/8))
 			loop.append(q+n)
 			path(loop,2,size*0.39)
-			path(loop,65,size*0.21)
-			path(loop.slice(14),128,maxf(1.4,size*0.09))
+			path(loop,65+glint*132,size*0.21)
+			path(loop.slice(14),128+glint*100,maxf(1.4,size*0.09))
 		else:
 			var edge := d.orthogonal()*size*0.08
 			line(p-d*size*0.39,q+d*size*0.39,3,size*0.42)
-			line(p-d*size*0.33,q+d*size*0.33,57,size*0.25)
+			line(p-d*size*0.33,q+d*size*0.33,57+glint*140,size*0.25)
 			line(p+edge,q+edge,113,maxf(1.4,size*0.06))
 		p = q
 
@@ -277,18 +292,42 @@ func draw_door() -> void:
 		line(Vector2(0,y),Vector2(0,y+rng.randf_range(25,66)),rng.randf_range(41,115),2.3)
 	for s in [-1,1]:
 		var top := Vector2(368*s,-431)
-		var foot := Vector2(-326*s,-86)
-		if freed:
-			chain(top,Vector2(s*247,-66),109,32)
-			chain(foot,Vector2(-s*141,-24),37,31)
-		else:
-			chain(top,foot,37,32)
-		bolt(top,24)
-		bolt(foot,20)
 		chain(top,Vector2(465*s,-112),49,18)
 		bolt(Vector2(465*s,-112),17)
 		rubble(s*478,0,194,112,78)
-	if freed:
+	for j in 9:
+		block(-324+j*72,-22,71,22,29)
+
+func draw_hardware() -> void:
+	brush = hardware
+	hardware.draw_set_transform(gate)
+	for s in [-1,1]:
+		var top := Vector2(368*s,-431)
+		var foot := Vector2(-326*s,-86)
+		var t := fall if s==moving_side else 1.0
+		var glint := 0.0
+		if s==moving_side:
+			glint = 1-smoothstep(0.2,0.79,t)
+		elif moving_side!=0 and not freed:
+			glint = 0.45*smoothstep(0.4,0.7,fall)
+		if t>0 and (upper_loose if s>0 else lower_loose):
+			# Both halves start at the same link under the seal. The long
+			# half swings out past its resting place, then rocks back.
+			var joint := (top+foot)*0.5+Vector2.DOWN*37
+			var u := minf(1,t/0.63)
+			var swing := sin(PI*t)*sin(PI*t*2.6)*57
+			var tail := joint.lerp(Vector2(s*247,-66),u*u)
+			tail.x += s*swing
+			var stub := joint.lerp(Vector2(-s*141,-24),minf(1,t*t*4))
+			chain(top,tail,lerpf(9,109,u),32,glint)
+			chain(foot,stub,lerpf(9,37,u),31,glint)
+		else:
+			chain(top,foot,37,32,glint)
+		bolt(top,24)
+		bolt(foot,20)
+	var opening := smoothstep(0.36,1,fall) if freed else 0.0
+	if opening>0:
+		hardware.draw_set_transform(gate,0,Vector2(opening,1))
 		var passage := PackedVector2Array([Vector2(-104,0)])
 		for j in 21:
 			passage.append(Vector2(0,-564)+Vector2.from_angle(PI+j*PI/20)*104)
@@ -301,7 +340,8 @@ func draw_door() -> void:
 			for s in [-1,1]:
 				line(Vector2(s*r,-327),Vector2(s*r,-26-i*13),48-i*9,3)
 			line(Vector2(-r,-26-i*13),Vector2(r,-26-i*13),47-i*9)
-	var lock := Vector2(-218,-88) if freed else BOSS
+	hardware.draw_set_transform(gate)
+	var lock := BOSS.lerp(Vector2(-218,-88),smoothstep(0.03,0.63,fall)) if freed else BOSS
 	disc(lock,91,3)
 	disc(lock,79,39)
 	arc(lock,78,0,TAU,121,4)
@@ -309,8 +349,7 @@ func draw_door() -> void:
 	for j in 10:
 		bolt(lock+Vector2.from_angle(j*TAU/10)*70,4)
 	mark(lock,53,154)
-	for j in 9:
-		block(-324+j*72,-22,71,22,29)
+	brush = self
 
 func draw_well() -> void:
 	# The plank and rail repairs are younger than the masonry they hold down.

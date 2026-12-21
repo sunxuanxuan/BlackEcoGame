@@ -20,6 +20,7 @@ var lit := false
 var presenting := false
 var clock := -1.0
 var from_position := Vector2.ZERO
+var return_view := Vector2.ZERO
 var pool := GradientTexture2D.new()
 
 func install(owner_rig) -> void:
@@ -53,12 +54,13 @@ func reset() -> void:
 	illuminate()
 
 func strike() -> void:
-	if lit:
+	if lit or not rig.art.freed:
 		return
 	lit = true
 	presenting = true
 	clock = -0.28
 	from_position = rig.mine.camera.position
+	return_view = Vector2(880 if rig.miner.position.x<785 else 1200,560)
 	rig.toss.cancel()
 	rig.toss.set_process_unhandled_input(false)
 	rig.miner.set_physics_process(false)
@@ -69,7 +71,7 @@ func finish() -> void:
 	presenting = false
 	rig.miner.set_physics_process(true)
 	rig.toss.set_process_unhandled_input(true)
-	rig.mine.camera.position = Vector2(880,560)
+	rig.mine.camera.position = return_view
 	rig.mine.camera.zoom = Vector2.ONE*1.04
 	illuminate()
 
@@ -96,7 +98,7 @@ func _physics_process(dt: float) -> void:
 		var out := smoothstep(0.16,4.09,clock)
 		var back := smoothstep(6.52,TOTAL,clock)
 		var camera: Camera2D = rig.mine.camera
-		camera.position = from_position.lerp(WIDE,out).lerp(Vector2(880,560),back)
+		camera.position = from_position.lerp(WIDE,out).lerp(return_view,back)
 		# Interpolate the visible width so the lift stays in frame as we pull back.
 		camera.zoom = Vector2.ONE/lerpf(1.0/1.04,1.0/0.374,out*(1.0-back))
 		if clock>=TOTAL:
@@ -105,7 +107,7 @@ func _physics_process(dt: float) -> void:
 
 func draw_holders(canvas: Node2D) -> void:
 	# The cage roof lifts the short arm, bringing the flint onto the first cup.
-	var turn := smoothstep(0,1,clampf((935-rig.lift.position.y)/35.0,0,1))
+	var turn := smoothstep(0,1,clampf((935-rig.lift.position.y)/35.0,0,1)) if rig.art.freed else 0.0
 	var pivot := Vector2(574,642)
 	var end := pivot+Vector2(59,39).rotated((turn-1.0)*0.79)
 	canvas.beam(pivot-(end-pivot)*1.65,end,14,0.5)

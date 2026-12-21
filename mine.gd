@@ -111,6 +111,8 @@ func build_gallery() -> void:
 		machinery = preview_rig.new()
 	elif chapter == 2:
 		machinery = preload("res://haulage.gd").new()
+	elif chapter == 4:
+		machinery = preload("res://sealed.gd").new()
 	else:
 		machinery = preload("res://depths.gd").new()
 	machinery.build(self)
@@ -165,7 +167,7 @@ func _ready() -> void:
 	blackout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blackout.color = Color(0,0,0,0)
 	var entering_depths := chapter == 3 and not has_node("Preview")
-	if chapter == 2 or entering_depths:
+	if chapter == 2 or entering_depths or (chapter == 4 and not preview_rig):
 		var delay: float = machinery.DOCK_TIME if entering_depths else 0.0
 		chapter_title = preload("res://chapter_title.gd").new(chapter,delay)
 		layer.add_child(chapter_title)
@@ -185,6 +187,10 @@ func _ready() -> void:
 		machinery.arrive()
 	add_child(preload("res://pause_menu.gd").new())
 	if preview_rig:
+		return
+	if chapter == 4:
+		# The gallery owns its doors, ambience and interaction prompts.
+		layer.add_child(machinery.prompt)
 		return
 	add_child(preload("res://gate.gd").new())
 	inner_voice = preload("res://inner_voice.gd").new()

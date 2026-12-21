@@ -117,18 +117,43 @@ func drum(p: Vector2,travel: float,r: float) -> void:
 
 func suspension() -> void:
 	var base: Vector2 = rig.carrier.position+Vector2(151,0)
+	var bend: Vector2 = rig.trolley_at(0.32)-Vector2(0,240)
+	var end: Vector2 = rig.LANDING-Vector2(0,240)
+	var wheel_pos := base-Vector2(0,240)
+	var drive: Vector2 = rig.DRIVE
+	var dog: Vector2 = rig.driven_center()
+	var angle: float = rig.drive_angle()
+	# The two wheels meet when the fork slides its pinion along the shaft.
+	beam(Vector2(3820,147),drive,19,0.31)
+	beam(rig.FORK+Vector2(-80,52),dog,14,0.45)
+	lever(rig.FORK,rig.mesh>0)
+	beam(drive,Vector2(4590,55),14,0.37)
+	gear(drive,40,angle,0.58)
+	gear(dog,38,-angle*rig.mesh,0.58)
+	# The hauling cable returns over the stair to the high anchor.
+	var route: Array = rig.link.HIGH
+	draw_line(route[1],dog,tone(0.4),4,true)
+	for i in range(1,route.size()):
+		draw_line(route[i-1],route[i],tone(0.4),4,true)
+		drum(route[i],-angle*39,23)
+	# Short vertical guides let the trolley clear the last plank.
+	beam(Vector2(4590,55),bend,15,0.34)
+	beam(bend,end,15,0.42)
+	for at in [bend,end]:
+		beam(at,at+Vector2(0,-76),11,0.32)
+		fastener(at,12)
+	draw_line(Vector2(4590,55),Vector2(4590,wheel_pos.y),tone(0.51),5,true)
+	beam(Vector2(4360,56),Vector2(4900,56),26,0.48)
+	beam(Vector2(4640,63),rig.BRAKE+Vector2(-80,52),14,0.37)
+	drum(Vector2(4590,55),angle*54,54)
+	lever(rig.BRAKE,(rig.riding and not rig.upwards) or rig.upper_free or rig.elapsed-rig.slip_at<0.23)
 	for s in [-1,1]:
-		var x: float = base.x+s*144
-		beam(Vector2(x,-85),Vector2(x,1930),9,0.16)
-		draw_line(Vector2(base.x+s*54,52),base+Vector2(s*54,-213),tone(0.41),4,true)
+		beam(wheel_pos,base+Vector2(s*54,-213),9,0.46)
 		beam(base+Vector2(s*54,-213),base+Vector2(s*130,0),10,0.35)
 		beam(base+Vector2(s*144,0),base+Vector2(s*144,-72),14,0.54)
-	beam(Vector2(4360,56),Vector2(4900,56),26,0.48)
+	drum(wheel_pos,base.y-base.x,23)
 	beam(base+Vector2(-70,-213),base+Vector2(70,-213),16,0.58)
-	beam(Vector2(4640,63),Vector2(4748,217),14,0.37)
-	drum(Vector2(4590,55),base.y,54)
 	decking(base-Vector2(151,0),base+Vector2(151,0),0.78)
-	lever(rig.BRAKE,rig.armed)
 
 func hoist() -> void:
 	var base: Vector2 = rig.lift.position+Vector2(152,0)
@@ -143,31 +168,89 @@ func hoist() -> void:
 		draw_line(a,a+Vector2(18,0),tone(0.46),3,true)
 		draw_line(a,a+Vector2(16,16),tone(0.29),3,true)
 	draw_line(Vector2(269,916),Vector2(585,916),tone(0.31),3,true)
-	# The counterweight pulls on the chain entering the door's left pier.
-	var drop := smoothstep(0.12,0.9,rig.release*rig.release)*401
-	var weight: Vector2 = rig.weight_center()
-	var crown := Vector2(696,1210)
-	beam(Vector2(618,1155),Vector2(618,1930),16,0.25)
-	beam(Vector2(607,1194),Vector2(833,1194),18,0.34)
-	beam(Vector2(624,1288),Vector2(718,1194),13,0.29)
-	draw_line(Vector2(833,1090),Vector2(833,1210),tone(0.47),6,true)
-	draw_line(Vector2(833,1210),crown,tone(0.42),6,true)
-	drum(Vector2(833,1210),-drop,25)
-	draw_line(crown,weight,tone(0.6),6,true)
-	drum(crown,drop,35)
-	beam(Vector2(735,1677),Vector2(735,1470+drop*0.04),10,0.4)
-	lever(rig.CATCH,rig.release>0.01)
+	# The broken gate chain hangs into the return shaft beside the cage.
+	var loose := smoothstep(0.68,1,rig.release)
+	chain(Vector2(837,1090),Vector2(837-132*loose,1375+269*loose),0.47,loose*16)
+	drum(Vector2(833,1160),loose*210,33)
+
+func counterweight() -> void:
+	var w: Vector2 = rig.weight_center()
+	var drop: float = w.y-1235
+	var crown: Vector2 = rig.CABLE[0]
+	beam(Vector2(2375,1103),Vector2(2549,1103),17,0.38)
+	for side in [-1,1]:
+		beam(crown+Vector2(side*46,-51),crown,11,0.47)
+		draw_line(crown+Vector2(side*25,0),w+Vector2(side*25,-46),tone(0.53),5,true)
+	beam(Vector2(2508,1090),Vector2(2508,1390),12,0.27)
+	drum(crown,drop,28)
 	for i in 4:
-		var p := weight+Vector2(0,i*29-49)
-		beam(p-Vector2(57,0),p+Vector2(57,0),28,0.55)
-		for s in [-1,1]:
-			fastener(p+Vector2(s*42,0),5)
-	draw_rect(Rect2(weight-Vector2(10,69),Vector2(20,126)),tone(0.27))
-	if rig.release<0.1:
-		beam(Vector2(624,1452),Vector2(747,1452),15,0.48)
-	beam(Vector2(920,1565),Vector2(835,1612),7,0.28)
-	beam(Vector2(920,1565),Vector2(997,1556),7,0.29)
-	fastener(Vector2(997,1556),8)
+		var p := w+Vector2(0,i*30-45)
+		beam(p-Vector2(61,0),p+Vector2(61,0),28,0.64)
+	for side in [-1,1]:
+		beam(w+Vector2(side*42,-64),w+Vector2(side*42,64),12,0.55)
+		for y in [-46,46]:
+			fastener(w+Vector2(side*42,y),5)
+	var axle: Vector2 = rig.TRIP+Vector2(-80,52)
+	var latch := Vector2(-92,-95).rotated(-1.24*smoothstep(0,0.14,rig.load_drop))
+	beam(axle,axle+latch,13,0.52)
+	beam(axle+latch,axle+latch+Vector2(86,0).rotated(-1.24*smoothstep(0,0.14,rig.load_drop)),15,0.67)
+	lever(rig.TRIP,rig.load_drop>0)
+	for i in rig.CABLE.size()-1:
+		var a: Vector2 = rig.CABLE[i]
+		var b: Vector2 = rig.CABLE[i+1]
+		draw_line(a,b,tone(0.42),5,true)
+		draw_line(a+Vector2.DOWN*8,b+Vector2.DOWN*8,tone(0.24),2,true)
+	for i in range(1,rig.CABLE.size()):
+		var p: Vector2 = rig.CABLE[i]
+		beam(p-Vector2(32,57),p,13,0.27)
+		drum(p,drop*0.32,26)
+
+func altar_lock() -> void:
+	var pivot: Vector2 = rig.PIVOT
+	var bottom: float = rig.bolt_bottom()
+	var angle: float = rig.lever_angle()
+	var tip := pivot+Vector2(200,0).rotated(angle)
+	var heel := pivot-Vector2(200,0).rotated(angle)
+	var disengage := smoothstep(0.02,0.29,rig.release)
+	beam(Vector2(1070,1340),Vector2(1070,1698),14,0.32)
+	beam(Vector2(1330,1340),Vector2(1330,1698),14,0.32)
+	for x in [1155,1245]:
+		beam(Vector2(x,1080),Vector2(x,1658),12,0.38)
+	# The ram disappears into a socket behind the altar as it falls.
+	var foot := minf(bottom,1658)
+	beam(Vector2(1200,1050),Vector2(1200,foot),76,0.61)
+	for i in 12:
+		var y := bottom-27-i*49
+		if y>1100 and y<foot:
+			draw_line(Vector2(1173,y),Vector2(1206,y-8),tone(0.22),3,true)
+	for y in [1204,1312,bottom-12,bottom-86,1654]:
+		if y>1658:
+			continue
+		beam(Vector2(1136,y),Vector2(1264,y),22,0.59)
+		for side in [-1,1]:
+			fastener(Vector2(1200+side*50,y),6)
+	# Short fork withdraws as the pawl releases the toothed hub.
+	beam(heel.lerp(pivot,disengage*0.44),tip,25,0.62)
+	draw_line(rig.CABLE[-1],tip,tone(0.46),5,true)
+	fastener(tip,11)
+	beam(Vector2(738,1677),Vector2(944,1510),14,0.37)
+	draw_line(Vector2(944,1510),pivot+Vector2(-22,24),tone(0.5),6,true)
+	drum(Vector2(944,1510),angle*35,24)
+	gear(pivot,39,angle,0.62)
+	lever(rig.CATCH,rig.release>0)
+	for side in [-1,1]:
+		var mount: Vector2 = rig.PIN+Vector2(side*76,0)
+		beam(mount+Vector2(-18,27),mount+Vector2(18,27),14,0.55)
+		fastener(mount,24)
+	var pin: Vector2 = rig.pin_center(rig.ejection)
+	var roll := smoothstep(0.16,0.48,rig.ejection)
+	var axis := Vector2.from_angle(roll*0.72)
+	var radius := lerpf(103,8,roll)
+	beam(pin-axis*radius,pin+axis*radius,29,0.78)
+	var cap := pin+axis*(radius-6)
+	fastener(cap,19)
+	var notch := Vector2.from_angle(rig.ejection*18+0.7)*14
+	draw_line(cap-notch,cap+notch,tone(0.64),4,true)
 
 func _draw() -> void:
 	if rig==null or rig.mine==null:
@@ -176,8 +259,10 @@ func _draw() -> void:
 		rig.lamps.draw_holders(self)
 		return
 	walkways()
-	if rig.in_frame(rig.CARRIER):
-		suspension()
+	if rig.in_frame(rig.WELL) or rig.in_frame(rig.ALTAR):
+		counterweight()
+		altar_lock()
+	suspension()
 	if rig.in_frame(rig.CATCH):
 		hoist()
 		cage(rig.lift.position+Vector2(152,0),0.61,1.0 if rig.riding and rig.upwards else 0.0)
