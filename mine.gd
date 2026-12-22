@@ -188,13 +188,13 @@ func _ready() -> void:
 	add_child(preload("res://pause_menu.gd").new())
 	if preview_rig:
 		return
+	inner_voice = preload("res://inner_voice.gd").new()
+	add_child(inner_voice)
 	if chapter == 4:
 		# The gallery owns its doors, ambience and interaction prompts.
 		layer.add_child(machinery.prompt)
 		return
 	add_child(preload("res://gate.gd").new())
-	inner_voice = preload("res://inner_voice.gd").new()
-	add_child(inner_voice)
 	if checkpoint.x == 0 and ("--script" not in OS.get_cmdline_args() or "--intro-test" in OS.get_cmdline_user_args()):
 		var guide = preload("res://opening.gd").new()
 		add_child(guide)
@@ -273,6 +273,8 @@ func _physics_process(delta: float) -> void:
 	update_light(miner.flame_position())
 
 # A sudden depth change between rays marks the start of a cast shadow.
+var last_sealed_origin := Vector2.INF
+
 func update_light(origin: Vector2) -> void:
 	var hearth := Vector2.ZERO
 	var heat := 0.0
@@ -306,6 +308,12 @@ func update_light(origin: Vector2) -> void:
 	var radius := 188.0+3*sin(time*6)+1.5*sin(time*17)
 	material_light.set_shader_parameter("radius",radius)
 	fill.set_shader_parameter("radius",radius)
+	# Only chapter four has a fixed light-blocking layer. During a cutaway
+	# the flame can stay still for seconds while its shader keeps flickering.
+	if chapter == 4 and not preview_rig:
+		if last_sealed_origin == origin:
+			return
+		last_sealed_origin = origin
 	var angles: Array[float] = []
 	for i in 96:
 		angles.append(-PI + TAU*i/96)

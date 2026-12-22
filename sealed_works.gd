@@ -190,11 +190,12 @@ func counterweight() -> void:
 		beam(w+Vector2(side*42,-64),w+Vector2(side*42,64),12,0.55)
 		for y in [-46,46]:
 			fastener(w+Vector2(side*42,y),5)
-	var axle: Vector2 = rig.TRIP+Vector2(-80,52)
-	var latch := Vector2(-92,-95).rotated(-1.24*smoothstep(0,0.14,rig.load_drop))
-	beam(axle,axle+latch,13,0.52)
-	beam(axle+latch,axle+latch+Vector2(86,0).rotated(-1.24*smoothstep(0,0.14,rig.load_drop)),15,0.67)
-	lever(rig.TRIP,rig.load_drop>0)
+	if rig.trip_known or rig.load_drop>0:
+		var axle: Vector2 = rig.TRIP+Vector2(-80,52)
+		var latch := Vector2(-92,85).rotated(1.24*smoothstep(0,0.14,rig.load_drop))
+		beam(axle,axle+latch,13,0.52)
+		beam(axle+latch,axle+latch+Vector2(86,0).rotated(1.24*smoothstep(0,0.14,rig.load_drop)),15,0.67)
+		lever(rig.TRIP,rig.load_drop>0)
 	for i in rig.CABLE.size()-1:
 		var a: Vector2 = rig.CABLE[i]
 		var b: Vector2 = rig.CABLE[i+1]

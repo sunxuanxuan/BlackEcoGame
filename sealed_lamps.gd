@@ -58,6 +58,7 @@ func strike() -> void:
 		return
 	lit = true
 	presenting = true
+	rig.architecture.queue_redraw()
 	clock = -0.28
 	from_position = rig.mine.camera.position
 	return_view = Vector2(880 if rig.miner.position.x<785 else 1200,560)
@@ -69,6 +70,10 @@ func strike() -> void:
 func finish() -> void:
 	clock = TOTAL
 	presenting = false
+	rig.architecture.queue_redraw()
+	# Space also jumps. Consume it until release, as in the chain cutaway.
+	rig.miner.pressed = true
+	rig.miner.buffer = 0
 	rig.miner.set_physics_process(true)
 	rig.toss.set_process_unhandled_input(true)
 	rig.mine.camera.position = return_view

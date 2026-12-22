@@ -12,7 +12,10 @@ var rng := RandomNumberGenerator.new()
 # Cache the hall on this canvas. Only the moving chains, seal and opening
 # need new draw commands during a release. Both layers share the same ink.
 var hardware := Node2D.new()
-var brush: Node2D = self
+const Batch = preload("res://sealed_batch.gd")
+var batch: Batch
+var masonry: ArrayMesh
+var resting_hardware: ArrayMesh
 var upper_loose := false
 var lower_loose := false
 var moving_side := 0
@@ -46,23 +49,40 @@ func gray(value: float,alpha := 1.0) -> Color:
 	return Color(value/255,value/255,value/255,alpha)
 
 func line(a: Vector2,b: Vector2,value: float,width := 2.0) -> void:
-	brush.draw_line(a,b,gray(value),width,true)
+	path([a,b],value,width)
 
 func path(points: PackedVector2Array,value: float,width := 2.0) -> void:
-	brush.draw_polyline(points,gray(value),width,true)
+	if batch:
+		batch.stroke(points,gray(value),width)
+	else:
+		hardware.draw_polyline(points,gray(value),width,true)
 
 func stone(points: PackedVector2Array,value: float) -> void:
-	brush.draw_colored_polygon(points,gray(value))
+	if batch:
+		batch.polygon(points,gray(value))
+	else:
+		hardware.draw_colored_polygon(points,gray(value))
 
 func distant(points: PackedVector2Array,value: float) -> void:
 	# Green tags stone behind the shaft. Only these faces fade into the haze.
-	brush.draw_colored_polygon(points,Color(value/255,1,0))
+	batch.polygon(points,Color(value/255,1,0))
 
 func arc(p: Vector2,r: float,a: float,b: float,tone: float,width := 2.0) -> void:
-	brush.draw_arc(p,r,a,b,maxi(6,ceili(r*absf(b-a)/8)),gray(tone),width,true)
+	var count := maxi(6,ceili(r*absf(b-a)/8))
+	var points := PackedVector2Array()
+	for i in count+1:
+		points.append(p+Vector2.from_angle(lerpf(a,b,float(i)/count))*r)
+	path(points,tone,width)
 
 func disc(p: Vector2,r: float,v: float) -> void:
-	brush.draw_circle(p,r,gray(v),true,-1,true)
+	if not batch:
+		hardware.draw_circle(p,r,gray(v),true,-1,true)
+		return
+	var points := PackedVector2Array()
+	var count := clampi(ceili(r*0.9),10,80)
+	for i in count:
+		points.append(p+Vector2.from_angle(TAU*i/count)*r)
+	stone(points,v)
 
 func block(x: float,y: float,w: float,h: float,tone: float) -> void:
 	var k := minf(10,minf(w,h)*0.19)
@@ -77,10 +97,17 @@ func block(x: float,y: float,w: float,h: float,tone: float) -> void:
 		line(q,q+Vector2(-k*0.4,rng.randf_range(2,h*0.75)),tone*0.58,1.6)
 
 func _draw() -> void:
-	brush = self
+	draw_rect(Rect2(-850,-910,9700,3200),Color.RED)
+	if not masonry:
+		batch = Batch.new()
+		build_masonry()
+		masonry = batch.bake()
+		batch = null
+	draw_mesh(masonry,null)
+
+func build_masonry() -> void:
 	rng.seed = 44031
 	wicks.clear()
-	draw_rect(Rect2(-850,-910,9700,3200),Color.RED)
 	# A distant, ragged colonnade, then the collapsed ribs of the closer vault.
 	for i in 39:
 		var x := i*133+rng.randf_range(-41,41)
@@ -91,14 +118,14 @@ func _draw() -> void:
 		line(Vector2(x+9,h+88),Vector2(x+0.32*w,h+20),58,3)
 	for x in [350,1940,2120,3245,3430,4900]:
 		for side in [-1,1]:
-			draw_set_transform(Vector2(x,0),0,Vector2(side,1))
+			batch.place(Vector2(x,0),0,Vector2(side,1))
 			distant([Vector2(-2,-240),Vector2(380,0),Vector2(259,201),Vector2(217,335),
 				Vector2(171,370),Vector2(111,523),Vector2(87,684),Vector2(215,942),
 				Vector2(225,1030),Vector2(-2,1030)],9)
 			for i in 13:
 				var q := Vector2(rng.randf_range(1,211),rng.randf_range(30,270))
 				stone([q,q+Vector2(32,-27),q+Vector2(16,rng.randf_range(90,320))],rng.randf_range(6,24))
-	draw_set_transform(Vector2.ZERO)
+	batch.place(Vector2.ZERO)
 	# A broken second order of pillars below the shaft.
 	for i in 20:
 		var x := i*242+rng.randf_range(-60,60)
@@ -114,17 +141,17 @@ func _draw() -> void:
 			Vector2(x+56,1060)],13)
 		block(x-58,y+66,111,25,26)
 		chain(Vector2(x+22,y+101),Vector2(x+29,298),16,14)
-	draw_set_transform(gate)
+	batch.place(gate)
 	draw_door()
-	draw_set_transform(well)
+	batch.place(well)
 	draw_well()
-	draw_set_transform(altar)
+	batch.place(altar)
 	draw_altar()
 	draw_inner()
-	draw_set_transform(Vector2.ZERO)
+	batch.place(Vector2.ZERO)
 
 func draw_inner() -> void:
-	draw_set_transform(Vector2(6310,900))
+	batch.place(Vector2(6310,900))
 	for i in 5:
 		var r := 94+i*17
 		var level := 18+i*8
@@ -241,9 +268,9 @@ func ring(c: Vector2,r: float,width: float,count: int,start: float,end: float,br
 func draw_door() -> void:
 	var crown := Vector2(0,-385)
 	disc(crown,385,5)
-	draw_rect(Rect2(-397,-385,794,385),gray(4))
+	stone([Vector2(-397,-385),Vector2(397,-385),Vector2(397,0),Vector2(-397,0)],4)
 	for s in [-1,1]:
-		draw_set_transform(gate,0,Vector2(s,1))
+		batch.place(gate,0,Vector2(s,1))
 		# Two recessed stone leaves with a thin broken line of light at the joint.
 		var leaf := PackedVector2Array([Vector2(5,0),Vector2(5,-686)])
 		for j in 16:
@@ -280,7 +307,7 @@ func draw_door() -> void:
 		for i in 46:
 			var q := Vector2(rng.randf_range(35,282),rng.randf_range(-451,-48))
 			line(q,q+Vector2(-2,rng.randf_range(2,38)),rng.randf_range(12,45),1.3)
-	draw_set_transform(gate)
+	batch.place(gate)
 	ring(crown,363,80,23,PI,TAU,false)
 	arc(crown,316,PI,TAU,86,7)
 	arc(crown,414,PI,TAU,31,13)
@@ -298,9 +325,25 @@ func draw_door() -> void:
 	for j in 9:
 		block(-324+j*72,-22,71,22,29)
 
+func place_lock(stretch := 1.0) -> void:
+	if batch:
+		batch.place(gate,0,Vector2(stretch,1))
+	else:
+		hardware.draw_set_transform(gate,0,Vector2(stretch,1))
+
 func draw_hardware() -> void:
-	brush = hardware
-	hardware.draw_set_transform(gate)
+	# Keep the fast immediate path while links are falling. Batch only once
+	# when the chain settles, including when the player skips the cutaway.
+	if moving_side==0:
+		batch = Batch.new()
+	paint_lock()
+	if batch:
+		resting_hardware = batch.bake()
+		batch = null
+		hardware.draw_mesh(resting_hardware,null)
+
+func paint_lock() -> void:
+	place_lock()
 	for s in [-1,1]:
 		var top := Vector2(368*s,-431)
 		var foot := Vector2(-326*s,-86)
@@ -327,7 +370,7 @@ func draw_hardware() -> void:
 		bolt(foot,20)
 	var opening := smoothstep(0.36,1,fall) if freed else 0.0
 	if opening>0:
-		hardware.draw_set_transform(gate,0,Vector2(opening,1))
+		place_lock(opening)
 		var passage := PackedVector2Array([Vector2(-104,0)])
 		for j in 21:
 			passage.append(Vector2(0,-564)+Vector2.from_angle(PI+j*PI/20)*104)
@@ -340,7 +383,7 @@ func draw_hardware() -> void:
 			for s in [-1,1]:
 				line(Vector2(s*r,-327),Vector2(s*r,-26-i*13),48-i*9,3)
 			line(Vector2(-r,-26-i*13),Vector2(r,-26-i*13),47-i*9)
-	hardware.draw_set_transform(gate)
+	place_lock()
 	var lock := BOSS.lerp(Vector2(-218,-88),smoothstep(0.03,0.63,fall)) if freed else BOSS
 	disc(lock,91,3)
 	disc(lock,79,39)
@@ -349,12 +392,11 @@ func draw_hardware() -> void:
 	for j in 10:
 		bolt(lock+Vector2.from_angle(j*TAU/10)*70,4)
 	mark(lock,53,154)
-	brush = self
 
 func draw_well() -> void:
 	# The plank and rail repairs are younger than the masonry they hold down.
 	for s in [-1,1]:
-		draw_set_transform(well,0,Vector2(s,1))
+		batch.place(well,0,Vector2(s,1))
 		var frame := Vector2(431,-488)
 		stone([Vector2(357,0),frame,frame+Vector2(58,-14),Vector2(524,0)],14)
 		path([Vector2(357,0),frame,frame+Vector2(58,-14),Vector2(524,0)],67,4)
@@ -375,7 +417,7 @@ func draw_well() -> void:
 			line(base-Vector2(28,0),base-Vector2(26,-65),39*fade,9)
 		line(Vector2(cap-28,227),Vector2(cap-168,87),33,16)
 		line(Vector2(cap-32,234),Vector2(cap-177,89),57,2)
-	draw_set_transform(well)
+	batch.place(well)
 	# The old shaft lining curves away behind the bolted cover.
 	for j in 13:
 		var theta := PI+j*PI/13
@@ -454,7 +496,7 @@ func draw_altar() -> void:
 		var d := Vector2.from_angle(i*TAU/55)
 		line(c+d*229,c+d*(194 if i%5==0 else 218),69,3.2)
 	for s in [-1,1]:
-		draw_set_transform(altar,0,Vector2(s,1))
+		batch.place(altar,0,Vector2(s,1))
 		# Leaning stelae with inward-facing hooked crowns.
 		for j in 2:
 			var h := 660-j*226-(39 if s<0 else 0)
@@ -474,7 +516,7 @@ func draw_altar() -> void:
 		split(Vector2(343,-469+s*28),Vector2(7,16),9,5)
 		split(Vector2(365,-209),Vector2(8,14),5,7)
 		rubble(420,0,210,104,86)
-	draw_set_transform(altar)
+	batch.place(altar)
 	# The center has been cut out. The mark belongs to the stonework, never a face.
 	disc(c,155,9)
 	arc(c,157,0.17,4.52,68,7)

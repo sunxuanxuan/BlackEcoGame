@@ -6,9 +6,10 @@ const HIGH := [Vector2(3150,760),Vector2(3090,145),Vector2(2210,223),Vector2(181
 const LOW := [Vector2(1200,1658),Vector2(1200,1312),Vector2(1200,900),Vector2(1526,814)]
 # One playback rate keeps the camera, chain, dust and impacts in sync.
 const SPEED := 1.4
-const SNAP := 1.96
-const BACK := 3.54
-const END := 4.46
+const PULL := 1.84
+const SNAP := 2.62
+const BACK := 4.20
+const END := 5.12
 var rig
 var active := false
 var clock := 0.0
@@ -66,6 +67,8 @@ func _physics_process(dt: float) -> void:
 	for i in route.size():
 		if last<times[i] and clock>=times[i]:
 			impact(route[i],rig.PULLEY if i==1 else rig.IRON,-12 if i==1 else -9,0.89-0.054*i)
+	if last<PULL and clock>=PULL:
+		impact(rig.boss.position,rig.PULLEY,-9,0.84)
 	if last<SNAP and clock>=SNAP:
 		impact(rig.boss.position,rig.IRON,-5,0.61)
 	if last<SNAP+0.64 and clock>=SNAP+0.64:
@@ -147,6 +150,34 @@ func _draw() -> void:
 	if rig.art.moving_side<0:
 		draw_guide()
 	if clock>=times.back():
-		var boss: Vector2 = rig.boss.position
-		var t := clock-SNAP
-		draw_arc(boss,90,0,TAU,56,rig.ink(0.8*(1-smoothstep(0,0.26,absf(t)))),4,true)
+		draw_latch(self,rig.art.moving_side,withdrawal(),1-smoothstep(SNAP,SNAP+0.37,clock))
+
+func withdrawal() -> float:
+	return smoothstep(PULL,SNAP-0.08,clock)
+
+# The two rods run from the right-hand bearings to separate keepers on the seal.
+# A probe only rattles the pin. The remote drive pulls it clear of the keeper.
+func draw_latch(canvas: Node2D,side: int,pull: float,alpha: float) -> void:
+	if alpha<=0:
+		return
+	var anchor: Vector2 = HIGH.back() if side>0 else LOW.back()
+	var hub: Vector2 = rig.boss.position
+	var length := hub.distance_to(anchor)
+	canvas.draw_set_transform(hub,hub.angle_to_point(anchor))
+	var steel := Color(0.88,0.88,0.88,alpha)
+	var shadow := Color(0.015,0.015,0.015,alpha)
+	var shift := pull*74.0
+	var tip := Vector2(59+shift,0)
+	var eye := Vector2(143+shift,0)
+	var end := Vector2(length-24,0)
+	canvas.draw_line(eye,end,shadow,12,true)
+	canvas.draw_line(eye,end,Color(0.57,0.57,0.57,alpha),4,true)
+	canvas.draw_line(tip,eye,shadow,22,true)
+	canvas.draw_line(tip,eye,steel,12,true)
+	canvas.draw_circle(eye,14,shadow)
+	canvas.draw_arc(eye,12,0,TAU,22,steel,4,true)
+	for x in [83,112]:
+		var collar := Rect2(x-7,-20,14,40)
+		canvas.draw_rect(collar,shadow)
+		canvas.draw_rect(collar,steel,false,3,true)
+	canvas.draw_set_transform(Vector2.ZERO)

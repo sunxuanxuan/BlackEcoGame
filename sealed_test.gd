@@ -51,9 +51,9 @@ func walk_to(x: float) -> void:
 	print("walk ",x," -> ",room.miner.position," stage ",rig.stage," deaths ",room.deaths)
 	check(absf(room.miner.position.x-x)<75 and room.miner.is_on_floor(),"walk to "+str(x))
 
-func press_e() -> void:
+func press_key(code := KEY_E) -> void:
 	var key := InputEventKey.new()
-	key.keycode = KEY_E
+	key.keycode = code
 	key.pressed = true
 	root.push_input(key)
 	key.pressed = false
@@ -95,9 +95,20 @@ func high_route() -> void:
 	check(rig.reaction(rig.FORK)>0,"slipping drive leads back to the fork")
 	await shot("slip")
 	throw_at(rig.FORK)
-	await wait_for(1.45)
+	for i in 240:
+		await physics_frame
+		if rig.mesh==1:
+			break
 	check(rig.mesh==1 and not rig.riding,"fork meshes the loaded drive without moving")
 	await shot("mesh")
+	# Jump off immediately after engagement, before the brake cue arrives.
+	if not rig.lower_free:
+		Input.action_press("ui_up")
+		await wait_for(0.1)
+		Input.action_release("ui_up")
+		await wait_for(0.45)
+		check(rig.mesh==0 and rig.reaction(rig.BRAKE)==0,"unloaded drive cancels brake cue")
+		await wait_for(0.65)
 	await walk_to(4270)
 	check(rig.mesh==0 and rig.tension==0 and rig.fork.collision_layer==2,"leaving unloads the fork")
 	await walk_to(4590)
@@ -121,7 +132,7 @@ func high_route() -> void:
 		and room.miner.position.distance_to(rig.LANDING)<8 and room.deaths==0,"upper ride returns to lip without bypassing gap")
 	await check_link(1)
 	if lower:
-		press_e()
+		press_key()
 		await wait_for(0.18)
 		check(not rig.link.active and not room.transitioning and room.miner.is_physics_processing(),"skip returns to lip")
 	else:
@@ -139,12 +150,15 @@ func start_carrier() -> void:
 
 func check_link(side: int) -> void:
 	check(rig.link.active and rig.art.moving_side==side and not room.miner.is_physics_processing(),"show the correct chain")
-	check(rig.link.END/rig.link.SPEED<3.3,"release sequence finishes within 3.3 seconds")
+	check(rig.link.END/rig.link.SPEED<3.7,"release sequence finishes within 3.7 seconds")
 	await wait_for((1.81-rig.link.clock)/rig.link.SPEED)
 	check(rig.link.active and room.camera.position.distance_to(rig.GATE-Vector2(0,399))<180
 		and rig.art.fall==0 and not rig.lamps.lit,"frame taut chain before release")
 	await shot("chain-"+str(side))
-	await wait_for((3.24-rig.link.clock)/rig.link.SPEED)
+	await wait_for((rig.link.SNAP-0.13-rig.link.clock)/rig.link.SPEED)
+	check(rig.link.withdrawal()>0.95 and rig.art.fall==0,"pin clears keeper before chain drops")
+	await shot("pin-clear-"+str(side))
+	await wait_for((rig.link.SNAP+1.28-rig.link.clock)/rig.link.SPEED)
 	check(rig.link.active and rig.art.fall==1 and not rig.lamps.lit and rig.action()=="","release chain before returning control")
 	await shot("fallen-"+str(side))
 
@@ -176,18 +190,22 @@ func finish_lower_route() -> void:
 	await wait_for(1.0)
 	check(not rig.link.active and room.miner.is_physics_processing(),"return to altar")
 	await walk_to(450)
-	press_e()
+	press_key()
 	await wait_for(1.3)
 	check(rig.riding and rig.upwards,"cage moving")
+	check(rig.delayed.is_empty() and rig.reaction(Vector2(1200,1648))==0,"no remote altar cues during ascent")
 	room.reset()
 	await wait_for(0.4)
 	check(not rig.riding and rig.art.freed and rig.stage==rig.Stage.RELEASED,"cage reset preserves unlock")
 	await walk_to(450)
-	press_e()
+	press_key()
 	await wait_for(3.96)
 	check(rig.lamps.presenting,"high route also reaches the lighting mechanism")
-	press_e()
+	press_key(KEY_SPACE)
+	Input.action_press("ui_up")
 	await wait_for(0.18)
+	Input.action_release("ui_up")
+	check(room.miner.is_on_floor(),"holding jump through panorama skip must not launch miner")
 	check(rig.lamps.lit and not rig.lamps.presenting and room.miner.is_physics_processing(),"skip preserves flames and restores input")
 
 func lower_route() -> void:
@@ -248,6 +266,7 @@ func run() -> void:
 	check(rig.gate_hit>0 and sounds.has(rig.DEEP) and rig.reply_due==INF,"seal transmits to threshold without door reply")
 	await walk_to(1830)
 	await shot("slope")
+	check(room.inner_voice.shown==["C4_CHAIN"],"hand flame reveals chain")
 	await walk_to(2430)
 	await shot("well")
 	sounds.clear()
@@ -266,12 +285,14 @@ func run() -> void:
 	await wait_for(0.74)
 	check(sounds.has(rig.IRON) and not rig.shocks.is_empty() and rig.shocks.front().below,"hit underside of cap")
 	await shot("ash")
+	check(not rig.trip_known and rig.reaction(rig.TRIP)==0,"lid does not reveal hidden handle")
 	await walk_to(1570)
 	await shot("altar")
 	sounds.clear()
 	throw_at(rig.ALTAR+rig.art.BOWL)
 	await wait_for(1.16)
 	check(sounds.has(rig.KNOCK),"charged throw hits the altar bowl")
+	check(rig.trip_known and rig.trip_hint_pending,"altar primes return cue")
 	check(rig.release==0 and rig.action()=="","clue alone cannot release latch")
 	check(rig.reaction(rig.PIN)>0 and rig.signals_in_air.all(func(mark): return mark.p.distance_to(rig.PIN)>110),"pin responds to bowl without a second ripple")
 	throw_at(rig.PIN)
@@ -279,6 +300,7 @@ func run() -> void:
 	await shot("jam")
 	check(rig.jam_at>0 and rig.ejection==0 and rig.stage==rig.Stage.BELOW,"loaded pin jams")
 	await walk_to(1100)
+	check(room.inner_voice.shown==["C4_CHAIN","C4_ALTAR"],"altar seen by torch")
 	throw_at(rig.CATCH)
 	await wait_for(1.15)
 	check(rig.release==0 and not rig.art.freed,"pawl alone cannot release bolt")
@@ -324,13 +346,13 @@ func run() -> void:
 	check(rig.art.lower_loose and not rig.art.upper_loose and rig.release==1 and rig.shocks.is_empty(),"single-chain checkpoint")
 	await walk_to(450)
 	check(not rig.action().is_empty(),"cage prompt")
-	press_e()
+	press_key()
 	await wait_for(1.56)
 	await shot("cage")
 	await wait_for(2.25)
 	check(rig.stage==rig.Stage.HOME and not rig.lamps.lit and not rig.art.freed,"lower route alone stays dark")
 	await walk_to(1190)
-	press_e()
+	press_key()
 	check(not room.transitioning and rig.action()=="" and rig.boss.collision_layer==2,"upper chain blocks door")
 	sounds.clear()
 	throw_at(rig.boss.position)
@@ -349,9 +371,11 @@ func run() -> void:
 	await shot("spreading")
 	await wait_for(2.75)
 	await shot("panorama")
+	check(room.inner_voice.active_id=="C4_HALL","thought at full reveal")
 	check(room.camera.zoom.x<0.40 and rig.lamps.flame_at(rig.CARRIER)==1 and rig.lamps.flame_at(rig.ALTAR)==1,"full hall revealed")
 	await wait_for(4.45)
 	await shot("home")
+	check(room.inner_voice.shown.count("C4_HALL")==1 and room.inner_voice.active_id=="","hall thought fades before return")
 	check(not rig.lamps.presenting and room.miner.is_physics_processing() and is_equal_approx(room.camera.zoom.x,1.04),"return control after survey")
 	room.reset()
 	await wait_for(0.33)
@@ -375,7 +399,7 @@ func run() -> void:
 	check(rig.reply_due==INF and rig.reply_spent and rig.replied_at==-INF,"reply does not repeat after reset")
 	await walk_to(1190)
 	await shot("open")
-	press_e()
+	press_key()
 	await wait_for(1.17)
 	await shot("pass")
 	await wait_for(2.3)
@@ -384,7 +408,7 @@ func run() -> void:
 	await walk_to(7080)
 	await shot("beyond")
 	await walk_to(6310)
-	press_e()
+	press_key()
 	await wait_for(3.25)
 	check(rig.stage==rig.Stage.HOME and room.miner.is_physics_processing(),"return through portal")
 	check(rig.lamps.lit and not rig.lamps.presenting,"door return does not replay ignition")
@@ -398,7 +422,7 @@ func run() -> void:
 	await wait_for(0.53)
 	await high_route()
 	await walk_to(1190)
-	press_e()
+	press_key()
 	check(not room.transitioning and rig.action()=="" and not rig.lamps.lit and not rig.art.freed
 		and rig.art.upper_loose and not rig.art.lower_loose,"lower chain blocks door after upper route")
 	sounds.clear()
@@ -421,7 +445,7 @@ func run() -> void:
 	throw_at(rig.GATE+Vector2(158,-248))
 	await wait_for(0.9)
 	check(rig.reply_due<INF,"right leaf can also trigger the optional reply")
-	press_e()
+	press_key()
 	await wait_for(3.3)
 	check(rig.stage==rig.Stage.BEYOND and rig.reply_due==INF and not rig.reply_spent,
 		"enter immediately without waiting for or carrying over the reply")

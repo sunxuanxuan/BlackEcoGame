@@ -12,12 +12,19 @@ const C2_MURAL_HANDOVER := "C2_MURAL_HANDOVER"
 const C2_MURAL_DESCENT := "C2_MURAL_DESCENT"
 const C3_MURAL_FIRST_SIGHT := "C3_MURAL_FIRST_SIGHT"
 
+const C4_CHAIN := "C4_CHAIN"
+const C4_ALTAR := "C4_ALTAR"
+const C4_HALL := "C4_HALL"
+
 const LINES := {
 	C1_PIT_RULE: "老矿工说，听不见底，\n就别再扔第二颗。",
 	C1_EYE_FIRST: "刚才……谁在看我？",
 	C2_MURAL_HANDOVER: "交班先交灯。\n接班的人呢？",
 	C2_MURAL_DESCENT: "那只手……在等人拉一把？",
 	C3_MURAL_FIRST_SIGHT: "老矿工说的……就是这个？",
+	C4_CHAIN: "这么粗的链子……\n锁还在咱们这边。",
+	C4_ALTAR: "祭坛？\n他们在这儿求过什么？",
+	C4_HALL: "祭坛就在门底下……\n我真该开这扇门吗？",
 }
 
 # The rule is recalled before the wide shaft at X4460, well clear of the
@@ -69,6 +76,17 @@ func advance(delta: float) -> void:
 		return
 	if mine.transitioning or mine.miner.washing or mine.miner.throwing.active():
 		return
+	if mine.chapter == 4:
+		var rig = mine.machinery
+		if rig.link.active or rig.riding or (mine.chapter_title and mine.chapter_title.visible):
+			return
+		if rig.lamps.lit:
+			if rig.lamps.presenting and rig.lamps.clock >= 4.25:
+				_begin(C4_HALL)
+			return
+		if not _trigger_latched(C4_CHAIN, true):
+			_trigger_latched(C4_ALTAR, true)
+		return
 	if _first_eye_ready() and _begin(C1_EYE_FIRST):
 		return
 	if _rule_ready() and _begin(C1_PIT_RULE):
@@ -103,6 +121,10 @@ func _begin(id: String) -> bool:
 	active_time = 0.0
 	var length: int = String(LINES[id]).replace("\n", "").length()
 	active_hold = clampf(HOLD_BASE + float(length) * HOLD_PER_CHAR, MIN_HOLD, MAX_HOLD)
+	if mine.chapter == 4:
+		# Leave the altar floor and the interaction prompt clear.
+		caption.offset_top = 916 if id == C4_HALL else 785
+		caption.offset_bottom = -20 if id == C4_HALL else -88
 	caption.text = LINES[id]
 	caption.modulate.a = 0.0
 	return true
@@ -111,7 +133,18 @@ func _trigger_latched(id: String, ready: bool) -> bool:
 	return latched.get(id, false) and ready and _begin(id)
 
 func _latch_visual_passages() -> void:
-	if mine.chapter == 2:
+	if mine.chapter == 4:
+		var rig = mine.machinery
+		if not mine.miner.lit or rig.lamps.lit or rig.link.active or rig.riding:
+			return
+		var flame: Vector2 = mine.miner.flame_position()
+		# Sample the two lower chain ends and the rim of the altar bowl.
+		for side in [-1,1]:
+			if flame.distance_to(rig.GATE + Vector2(326*side,-86)) < 165:
+				latched[C4_CHAIN] = true
+		if flame.distance_to(rig.ALTAR + rig.art.BOWL) < 165:
+			latched[C4_ALTAR] = true
+	elif mine.chapter == 2:
 		if mine.hall and not latched.get(C2_MURAL_HANDOVER, false) \
 				and _in_span(HANDOVER_SPAN):
 			latched[C2_MURAL_HANDOVER] = true

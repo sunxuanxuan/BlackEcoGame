@@ -32,7 +32,7 @@ func survives_three_seconds(voice, id: String) -> void:
 		id+" stays visible for at least three seconds")
 
 func run() -> void:
-	check(Voice.LINES.size() == 5, "five authored thoughts")
+	check(Voice.LINES.size() == 8, "eight authored thoughts")
 	check(Voice.MIN_HOLD >= 3.0, "minimum hold is at least three seconds")
 	await check_first_chapter()
 	await check_handover_mural()

@@ -22,7 +22,7 @@ const FORK := Vector2(3970,89)
 const DRIVE := Vector2(4170,147)
 const BRAKE := Vector2(4828,98)
 const CATCH := Vector2(818,1625)
-const TRIP := Vector2(2588,1340)
+const TRIP := Vector2(2588,1160)
 const PIN := Vector2(1200,1572)
 const PIVOT := Vector2(1400,1490)
 const CABLE := [Vector2(2465,1155),Vector2(2260,1260),Vector2(1650,1260),Vector2(1650,1655)]
@@ -43,6 +43,8 @@ var ejection := 0.0
 var release := 0.0
 var jam_at := -INF
 var sway_at := -INF
+var trip_known := false
+var trip_hint_pending := false
 var cable_at := -INF
 var toward_well := false
 var gate_hit := -INF
@@ -291,6 +293,9 @@ func indicated_key(pointer: Vector2) -> Vector2:
 	return Vector2.ZERO
 
 func transmit(reverse: bool) -> void:
+	if reverse:
+		trip_known = true
+		trip_hint_pending = true
 	cable_at = elapsed
 	toward_well = reverse
 	after(0.32,CABLE[2] if reverse else CABLE[1],PULLEY,0.45,0.76)
@@ -356,7 +361,7 @@ func bounce_contact(body: Object,p: Vector2,power: float) -> bool:
 	if body==weight:
 		sway_at = elapsed
 		super.flash(p,IRON,power,0.6,4)
-		if load_drop==0:
+		if trip_known and load_drop==0:
 			after(0.21,TRIP,IRON,0.48,0.84)
 		return true
 	if power < 0.29 or elapsed-last_hit < 0.24:
@@ -433,11 +438,6 @@ func board(going_up: bool) -> void:
 	toss.cancel()
 	toss.set_process_unhandled_input(false)
 	toss.sound(PULLEY,miner.position,-9,0.76)
-	if going_up and not lamps.lit:
-		# The rising cage sets the unloaded rigging ringing in passing.
-		after(0.42,Vector2(1200,1648),IRON,0.50,0.58)
-		after(1.18,Vector2(731,1550),IRON,0.43,0.77)
-		after(1.93,Vector2(833,1160),PULLEY,0.46,0.69)
 
 # The trolley first clears the high deck, then runs along the sloped guide
 # to the lip. It cannot bypass the broken span on the way to the altar.
@@ -546,6 +546,9 @@ func advance(dt: float) -> void:
 			else:
 				flash(boss.position,IRON,0.65,0.66,3)
 				sound_chains()
+	if trip_hint_pending and load_drop==0 and miner.position.y>1470 and absf(miner.position.x-TRIP.x)<470:
+		trip_hint_pending = false
+		reactions[TRIP] = elapsed
 	if not riding and not upper_free:
 		advance_drive(dt)
 	advance_lock(dt)
@@ -569,15 +572,62 @@ func advance(dt: float) -> void:
 		if not shock.sounded and elapsed-shock.at >= 0.32:
 			shock.sounded = true
 			sway_at = elapsed
-			if shock.below and load_drop==0:
+			if shock.below and trip_known and load_drop==0:
 				after(0.22,TRIP,IRON,0.46,0.79)
 			toss.sound(DEEP,Vector2(shock.x,WELL.y-15 if shock.below else WELL.y+310),-24+shock.strength*13,0.64)
 	while not shocks.is_empty() and elapsed-shocks.front().at>1.1:
 		shocks.pop_front()
-	architecture.queue_redraw()
+	# The camera moves during ignition, but the rig is parked. Its material
+	# still receives the expanding light front independently of geometry.
+	if not lamps.presenting:
+		architecture.queue_redraw()
 
 # Keep survey traces outside the light mask. Reveal only the struck edge or
 # connected part reached by the stone's clipped wave, never the whole mural.
+# Broken charcoal edges anchored to the part, never randomized per frame.
+func rub(a: Vector2,b: Vector2,width: float,value: float) -> void:
+	if value<0.006 or a.distance_squared_to(b)<1:
+		return
+	var normal := a.direction_to(b).orthogonal()
+	var count := maxi(1,ceili(a.distance_to(b)/36))
+	charcoal_stroke(a,b,width*0.93,value*0.54)
+	var seed_phase := a.x*0.047+a.y*0.031
+	for i in count:
+		var f := float(i)/count
+		var grain := sin(seed_phase+i*7.71)
+		var p := a.lerp(b,f)+normal*grain*1.3
+		var q := a.lerp(b,minf(1,f+1.15/count))+normal*cos(seed_phase+i*2.1)
+		charcoal_stroke(p,q,width*(0.84+0.27*grain),value*(0.56+0.13*grain))
+		var offset := normal*width*0.63
+		charcoal_stroke(p.lerp(q,0.19)+offset,q+offset*0.64,width*0.34,value*0.39)
+
+func rubbed_arc(center: Vector2,r: float,start: float,end: float,value: float,width: float) -> void:
+	var count := maxi(5,ceili((end-start)*r/18))
+	for i in count:
+		var angle := lerpf(start,end,float(i)/count)
+		var next := lerpf(start,end,(i+1.12)/count)
+		var a := center+Vector2.from_angle(angle)*(r+sin(i*3.8)*1.4)
+		var b := center+Vector2.from_angle(next)*r
+		rub(a,b,width*1.35,value*(0.85+0.15*sin(i*1.8)))
+
+func worn_edge(rect: Rect2,value: float) -> void:
+	var a := rect.position
+	var b := rect.end
+	var corner := Vector2(b.x,a.y)
+	var heel := Vector2(a.x,b.y)
+	rub(a,corner,5,value)
+	rub(corner,b,4,value*0.71)
+	rub(b,heel,4,value*0.54)
+	rub(heel,a,4,value*0.83)
+
+func grip_echo(pivot: Vector2,tip: Vector2,value: float) -> void:
+	var side := pivot.direction_to(tip).orthogonal()
+	rub(pivot,tip,8,value)
+	rub(tip-side*36,tip+side*36,12,value)
+	for sign_x in [-1,1]:
+		var end: Vector2 = tip+side*sign_x*30
+		rub(end-side.orthogonal()*12,end+side.orthogonal()*12,6,value*0.8)
+
 func trace_edge(a: Vector2,b: Vector2) -> void:
 	var n := ceili(a.distance_to(b)/320)
 	for i in n:
@@ -585,7 +635,7 @@ func trace_edge(a: Vector2,b: Vector2) -> void:
 		var v := a.lerp(b,(i+1.0)/n)
 		var tone := segment_echo(u,v)
 		if tone>0:
-			draw_line(u,v,ink(tone*0.68),3.4,true)
+			rub(u,v,5,tone*0.78)
 
 func survey() -> void:
 	if pulses.is_empty() and reactions.is_empty():
@@ -598,18 +648,21 @@ func survey() -> void:
 	trace_edge(carrier.position,carrier.position+Vector2(302,0))
 	trace_edge(lift.position,lift.position+Vector2(304,0))
 	for handle in [pawl,trip]:
-		if handle.collision_layer==0:
+		if handle.collision_layer==0 or (handle==trip and not trip_known):
 			continue
 		var tip: Vector2 = handle.position+Vector2(38,24)
 		var a := glow(tip)
 		if a>0:
 			var axis := Vector2(80,-52).normalized()
-			draw_line(tip-axis*95,tip,ink(a*0.78),5,true)
-			draw_line(tip-axis.orthogonal()*34,tip+axis.orthogonal()*34,ink(a*0.9),8,true)
+			grip_echo(tip-axis*95,tip,a)
+			if handle==trip:
+				var seat := tip+Vector2(-172,137)
+				rub(tip-Vector2(80,-52),seat,6,a*0.53)
+				rub(seat,seat+Vector2(86,0),7,a*0.64)
 	if not art.freed and elapsed-gate_hit>0.6:
 		var seal := glow(boss.position)
 		if seal>0.0:
-			draw_arc(boss.position,89,0,TAU,52,ink(0.48*seal),3,true)
+			rubbed_arc(boss.position,89,0,TAU,0.48*seal,3)
 
 func advance_lock(dt: float) -> void:
 	if load_drop>0 and load_drop<1:
@@ -684,9 +737,9 @@ func _draw() -> void:
 		if at.distance_to(boss.position)<94:
 			var angle := boss.position.angle_to_point(at)
 			var span := minf(PI,mark.age*7)
-			draw_arc(boss.position,89,angle-span,angle+span,50,ink(shade),3.1,true)
+			rubbed_arc(boss.position,89,angle-span,angle+span,shade,3.1)
 		elif at.distance_to(ALTAR+art.BOWL)<78:
-			draw_line(bowl.position,bowl.position+Vector2(142,0),ink(shade),3,true)
+			rub(bowl.position,bowl.position+Vector2(142,0),5,shade)
 	for shock in shocks:
 		var t: float = elapsed-shock.at-0.32
 		if t<0:
@@ -731,14 +784,16 @@ func draw_mechanism_echo() -> void:
 	var moving := load_drop>0 and load_drop<1
 	var w := weight_center()
 	var mass := segment_echo(w-Vector2(0,57),w+Vector2(0,57))*0.63
+	if trip_known and load_drop==0:
+		mass = maxf(mass,reaction(TRIP)*0.65)
 	if moving or elapsed-sway_at<0.94:
 		mass = maxf(mass,0.7 if moving else 0.52*(1-smoothstep(0.39,0.94,elapsed-sway_at)))
 	if mass>0 and miner.position.y>WELL.y+88:
-		draw_rect(Rect2(w-Vector2(61,60),Vector2(122,120)),ink(mass*0.81),false,3,true)
+		worn_edge(Rect2(w-Vector2(61,60),Vector2(122,120)),mass)
 		for side in [-1,1]:
 			var x := Vector2(side*25,0)
 			charcoal_stroke(CABLE[0]+x,w+x-Vector2(0,60),4,mass*0.66)
-		draw_arc(CABLE[0],28,PI,TAU,18,ink(mass*0.63),3,true)
+		rubbed_arc(CABLE[0],28,PI,TAU,mass*0.63,3)
 	var time := elapsed-cable_at
 	if time<1.32:
 		for i in 3:
@@ -748,18 +803,10 @@ func draw_mechanism_echo() -> void:
 				var u := (i+j/12.0)/3.0
 				var age := time-(1-u if toward_well else u)*0.85
 				if age>0 and age<0.44:
-					draw_line(a.lerp(b,j/12.0),a.lerp(b,(j+1)/12.0),ink(0.58*(1-age/0.44)),4,true)
+					rub(a.lerp(b,j/12.0),a.lerp(b,(j+1.13)/12.0),5,0.64*(1-age/0.44))
 	var jam := elapsed-jam_at
 	var edge := maxf(reaction(PIN),0.76*segment_echo(PIN-Vector2(102,0),PIN+Vector2(102,0)))
 	var shaft := maxf(edge*0.38,glow(PIVOT)*0.68)
-	if riding and upwards and not lamps.lit:
-		shaft = maxf(shaft,glow(Vector2(1200,1648)))
-		var loose := glow(Vector2(731,1550))
-		if loose>0:
-			chain(Vector2(837,1090),Vector2(705,1644),loose)
-		var pulley := glow(Vector2(833,1160))
-		if pulley>0:
-			draw_arc(Vector2(833,1160),33,0,TAU,28,ink(pulley),3,true)
 	if moving or (release>0 and release<1):
 		shaft = maxf(shaft,0.64)
 	if jam<0.6:
@@ -770,11 +817,11 @@ func draw_mechanism_echo() -> void:
 		for side in [-1,1]:
 			var q := foot+Vector2(side*39,0)
 			charcoal_stroke(q,q+Vector2.UP*277,5,shaft*0.65)
-		draw_line(foot-Vector2(63,0),foot+Vector2(63,0),ink(shaft),5,true)
+		rub(foot-Vector2(63,0),foot+Vector2(63,0),6,shaft)
 		var arm := Vector2(200,0).rotated(lever_angle())
 		var heel := PIVOT-arm*(1-0.44*smoothstep(0.02,0.29,release))
 		charcoal_stroke(heel,PIVOT+arm,8,shaft*0.82)
-		draw_arc(PIVOT,37,0,TAU,30,ink(shaft*0.78),3,true)
+		rubbed_arc(PIVOT,37,0,TAU,shaft*0.78,3)
 		charcoal_stroke(PIVOT+arm,CABLE[-1],4,shaft*0.66)
 
 	if ejection<1:
@@ -784,8 +831,8 @@ func draw_mechanism_echo() -> void:
 		var alpha := 0.73 if ejection>0 or moving else edge
 		if alpha>0:
 			draw_set_transform(p,roll*0.72)
-			draw_rect(Rect2(-span,-15,span*2,30),ink(alpha),false,3,true)
-			draw_arc(Vector2(span-6,0),19,0,TAU,24,ink(alpha),4,true)
+			worn_edge(Rect2(-span,-15,span*2,30),alpha)
+			rubbed_arc(Vector2(span-6,0),19,0,TAU,alpha,4)
 			draw_set_transform(Vector2.ZERO)
 	if release>0 and release<1:
 		var loose := smoothstep(0.68,1,release)
@@ -816,7 +863,7 @@ func draw_gate_echo() -> void:
 				var q := foot.lerp(end,u)+Vector2.DOWN*148*u*(1-u)
 				var axis := end-foot+Vector2.DOWN*148*(1-2*u)
 				draw_set_transform(q,axis.angle(),Vector2(1,0.52 if i%2 else 0.21))
-				draw_arc(Vector2.ZERO,17,0,TAU,14,ink(level),3,true)
+				rubbed_arc(Vector2.ZERO,17,0,TAU,level,3)
 				draw_set_transform(Vector2.ZERO)
 			continue
 		for i in 20:
@@ -831,8 +878,14 @@ func draw_gate_echo() -> void:
 				charcoal_stroke(q-axis*24,q+axis*24,7,alpha)
 			else:
 				draw_set_transform(q,axis.angle(),Vector2(1,0.48))
-				draw_arc(Vector2.ZERO,23,0,TAU,18,ink(alpha),4,true)
+				# This pulse runs across up to 40 links every frame. One cheap
+				# flattened arc keeps the hit response readable without the
+				# hundreds of polygon commands a rubbed_arc would expand into.
+				draw_arc(Vector2.ZERO,23,0,TAU,20,ink(alpha*0.9),4.2,true)
 				draw_set_transform(Vector2.ZERO)
+		if not link.active:
+			var tug := 0.16*sin(t*29)*exp(-t*5)
+			link.draw_latch(self,side,tug,0.86*smoothstep(0,0.08,t)*(1-smoothstep(0.36,0.85,t)))
 	if not lower_free:
 		falling_dust(GATE-Vector2(0,124),age-0.96,194)
 	if not upper_free and age>0.46:
@@ -854,6 +907,11 @@ func advance_drive(dt: float) -> void:
 		if mesh>0:
 			flash(driven_center(),IRON,0.58,0.6)
 			mesh = 0
+			# Only the engaged shaft can carry a cue to the brake.
+			for note in delayed.duplicate():
+				if note.p == BRAKE:
+					delayed.erase(note)
+			reactions.erase(BRAKE)
 			fork.collision_layer = 2
 	elif before<1 and tension==1:
 		flash(driven_center(),IRON,0.61,0.71)
@@ -886,7 +944,7 @@ func draw_drive_echo() -> void:
 		charcoal_stroke(CARRIER-Vector2(146,0),CARRIER+Vector2(146,0),6,deck)
 	var drum := reaction(Vector2(CARRIER.x,55))
 	if drum>0:
-		draw_arc(Vector2(CARRIER.x,55),54,0,TAU,38,ink(drum*0.57),3,true)
+		rubbed_arc(Vector2(CARRIER.x,55),54,0,TAU,drum*0.57,3)
 	if age<0.97 and tension>0:
 		var level := 0.58*(1-smoothstep(0.38,0.97,age))
 		strength = maxf(strength,level*smoothstep(0.05,0.22,age))
@@ -898,9 +956,7 @@ func draw_drive_echo() -> void:
 			var pivot: Vector2 = tip+Vector2(-80,52)
 			var tilt := mesh if tip==FORK else float(spinning or upper_free or elapsed-slip_at<0.23)
 			var grip: Vector2 = tip+Vector2(0,98*tilt)
-			var cross := pivot.direction_to(grip).orthogonal()*34
-			charcoal_stroke(pivot,grip,6,value)
-			charcoal_stroke(grip-cross,grip+cross,10,value)
+			grip_echo(pivot,grip,value)
 	if spinning or (mesh>0 and mesh<1):
 		strength = maxf(strength,0.69)
 	if strength>0:
@@ -915,4 +971,4 @@ func draw_drive_echo() -> void:
 		var a := trolley_at(0.32)-Vector2(0,240)
 		var b := LANDING-Vector2(0,240)
 		charcoal_stroke(a,b,5,0.44)
-		draw_arc(p-Vector2(0,240),23,0,TAU,25,ink(0.64),3,true)
+		rubbed_arc(p-Vector2(0,240),23,0,TAU,0.64,3)
