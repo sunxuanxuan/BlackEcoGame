@@ -17,7 +17,7 @@ static func ring_radius(reach: float, u: float) -> float:
 	return 3.0 + (reach - 3.0) * u * (1.46 - 0.46 * u)
 
 static func ring_alpha(power: float, u: float, index: int) -> float:
-	return minf(power, 1.0) * pow(1.0 - u, 1.32) * (1.0 - 0.18 * index) * smoothstep(0.0, 0.105, u)
+	return minf(power, 1.0) * pow(1.0 - u, 1.32) * (1.0 - 0.24 * index) * smoothstep(0.0, 0.105, u)
 
 static func material(style: int) -> ShaderMaterial:
 	var shader := ShaderMaterial.new()

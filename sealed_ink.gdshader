@@ -50,14 +50,21 @@ void fragment() {
         COLOR.a *= mix(0.72*local,1.0-0.42*local,room);
         if (COLOR.g > COLOR.b+0.5) {
             COLOR.a *= 1.0-smoothstep(635.0,1010.0,p.y+55.0*(stain-0.5));
+            // The far colonnade recedes under the hand torch instead of
+            // competing with the rigging drawn in front of it.
+            float depth = local*(1.0-room);
+            COLOR.a *= 1.0-0.18*depth;
         }
         float chip = smoothstep(0.61,0.84,0.6*stain+grit*0.4);
         float weather = wash(p/vec2(44.0,76.0));
         float worn = smoothstep(0.52,0.8,0.58*weather+0.42*grit);
-        luma *= (1.13-0.39*chip-0.18*stain)*charcoal(p)*(1.0-0.34*worn);
+        float hand = local*(1.0-room)*(1.0-clamp(gate_echo,0.0,1.0));
+        float fibre = 1.0+(charcoal(p)-1.0)*(1.0-0.38*hand);
+        luma *= (1.13-0.39*chip-0.18*stain)*fibre*(1.0-0.34*worn*(1.0-0.26*hand));
         float under_well = 1.0-smoothstep(345.0,410.0,abs(p.x-landmarks[1].x));
         luma *= 1.0-under_well*smoothstep(1120.0,1490.0,p.y);
     }
-    luma *= (0.80+0.37*dust)*(1.0+local*0.72);
+    float hand_level = local*(1.0-room)*(COLOR.g<=COLOR.b+0.5 ? 1.0 : 0.0);
+    luma *= (0.80+0.37*dust)*(1.0+local*0.72-0.12*hand_level);
     COLOR = vec4(vec3(luma),COLOR.a);
 }

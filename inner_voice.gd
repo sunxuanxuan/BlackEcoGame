@@ -68,6 +68,20 @@ func _ready() -> void:
 	caption.add_theme_color_override("font_color", Color(0.79,0.79,0.77))
 	caption.modulate.a = 0.0
 	add_child(caption)
+	_warm_fonts.call_deferred()
+
+# Shape and rasterise every remembered line off-screen while the chapter is
+# still under its fade. The first thought then only fades in cached glyphs
+# instead of building a new sentence on the frame after walking begins.
+func _warm_fonts() -> void:
+	offset = Vector2(-10000,0)
+	caption.modulate.a = 1.0
+	for line in LINES.values():
+		caption.text = line
+		await get_tree().process_frame
+	caption.text = ""
+	caption.modulate.a = 0.0
+	offset = Vector2.ZERO
 
 func advance(delta: float) -> void:
 	_advance_caption(delta)

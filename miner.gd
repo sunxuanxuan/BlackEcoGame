@@ -496,10 +496,48 @@ func face(center: Vector2, angle: float, frontal: float) -> void:
 	draw_colored_polygon([center-down*7,nose,chin,center-along*7],Color.BLACK)
 	taper(center-along*16-down*4,center+along*(17+4*profile_width)-down*3,2.2,1.5)
 
+# A thin, broken graze of light just inside the silhouette. It is drawn over
+# the black shapes after they exist, so it reads as the flame catching a form
+# rather than as a permanent outline around the miner.
+func rim_tone(alpha: float) -> Color:
+	return Color(0.92,0.92,0.92,clampf(alpha,0.0,0.86))
+
+func rim_falloff(point: Vector2,flame: Vector2) -> float:
+	return 1.0-smoothstep(45.0,135.0,point.distance_to(flame))
+
+func rim_arc(center: Vector2,radius: float,flame: Vector2,span: float,strength: float,energy: float,width: float) -> void:
+	var angle := center.angle_to_point(flame)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in 9:
+		var u := i/8.0
+		var bend := sin(PI*u)
+		points.append(center+Vector2.from_angle(angle+lerpf(-span,span,u))*radius)
+		colors.append(rim_tone(strength*energy*pow(bend,0.72)*rim_falloff(center,flame)))
+	draw_polyline_colors(points,colors,width,true)
+
+func rim_limb(a: Vector2,b: Vector2,r0: float,r1: float,flame: Vector2,strength: float,energy: float) -> void:
+	if a.distance_squared_to(b)<1.0:
+		return
+	var normal := (b-a).orthogonal().normalized()
+	if normal.dot(flame-(a+b)*0.5)<0:
+		normal = -normal
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in 5:
+		var u := i/4.0
+		var p: Vector2 = a.lerp(b,u)+normal*lerp(r0,r1,u)*0.70
+		points.append(p)
+		colors.append(rim_tone(strength*energy*rim_falloff(p,flame)*sin(PI*u)))
+	# Slightly wider than one output pixel at the default window, so the lit
+	# face reads as a continuous graze instead of a dotted hairline.
+	draw_polyline_colors(points,colors,clampf(1.62+(r0+r1)*0.035,1.85,2.12),true)
+
 func _draw() -> void:
 	if waking >= 0:
 		draw_waking()
 		return
+	var rim_energy := wash_flame*(1.0-0.42*gust)*(0.93+0.045*sin(time*21)+0.035*wind) if lit else 0.0
 	var beat := TAU*gait
 	var walk := stride*(1-air)
 	for i in 2:
@@ -538,6 +576,22 @@ func _draw() -> void:
 	var arm := lerpf(0.56+0.04*sin(time*2.8),0.31+0.90*cos(beat-0.19),stride)
 	arm = lerpf(arm,1.18-1.5*descent,air)
 	var tip := torch*Vector2(profile*facing,1)-Vector2(0,bob)
+	if rim_energy > 0.01:
+		# The flame-facing upper edge of the coat and the helmet shell catch the
+		# first light. The lower body stays black and is carried by its silhouette.
+		var side := 1.0 if across.dot(tip-chest)>=0 else -1.0
+		var coat := PackedVector2Array([
+			collar+across*side*6.2,
+			chest+across*side*11.8,
+			chest.lerp(waist,0.46)+across*side*11.4,
+			waist+across*side*8.8])
+		var pressure := [0.08,0.76,0.54,0.08]
+		var glints := PackedColorArray()
+		for i in coat.size():
+			glints.append(rim_tone(0.42*rim_energy*rim_falloff(coat[i],tip)*pressure[i]))
+		draw_polyline_colors(coat,glints,1.90,true)
+		var helmet := head-Vector2.DOWN.rotated(brim)*5.0
+		rim_arc(helmet,12.85,tip,0.74,0.66,rim_energy,1.90)
 	var upper_angle := PI/2+arm
 	var fore_angle := upper_angle-0.39-walk*(0.34-0.18*sin(beat))
 	const UPPER := 26.0
@@ -570,6 +624,11 @@ func _draw() -> void:
 	taper(wrist,wrist+Vector2.from_angle(fore_angle)*4*(1-shield)*(1-throwing.weight()),4.1,3.6)
 	if throwing.active() and throwing.elapsed < 0.23:
 		draw_circle(wrist,4.0,Color.WHITE)
+	if rim_energy > 0.01:
+		# The free arm only picks up light when its own swing carries it near
+		# the torch; otherwise it stays part of the quiet silhouette.
+		rim_limb(joint,pivot,6.7,4.9,tip,0.25,rim_energy)
+		rim_limb(pivot,wrist,5.1,3.6,tip,0.28,rim_energy)
 	if shield > 0:
 		var palm := wrist+Vector2(1,-6)*shield
 		limb(wrist,palm,7)
@@ -583,6 +642,10 @@ func _draw() -> void:
 	draw_circle(hand,5.6,Color.BLACK)
 	limb(hand+Vector2(-2*absf(turn),10),tip+Vector2(0,6),6)
 	draw_circle(tip+Vector2(0,8),7,Color.BLACK)
+	if rim_energy > 0.01:
+		rim_limb(shoulder,elbow,6.5,4.8,tip,0.48,rim_energy)
+		rim_limb(elbow,hand,5.1,3.5,tip,0.52,rim_energy)
+		rim_arc(hand,4.35,tip,0.80,0.46,rim_energy,1.70)
 	if lit:
 		draw_flame()
 	elif not in_daylight:

@@ -51,14 +51,22 @@ void fragment() {
 		alpha = strength.x * (0.61*band(d.x,1.9+age*3.0)+0.19*band(d.x+3.0,8.0))
 			+ strength.y * (0.33*band(d.y,2.8+age*3.5)+0.15*band(d.y+3.0,9.0));
 	} else {
-		// Rubbed charcoal. The quiet continuous stroke survives the grain.
+		// Rubbed charcoal. Low pressure drags along the arc while the tooth
+		// catches only parts of the stroke. A quiet continuous core survives
+		// the dry breaks so the wavefront still reads at a glance.
 		float drag = cloud(point*0.072);
 		float tooth = grain(floor(point*0.64));
-		float edge = d.x+(drag-0.5)*8.0;
-		float ink = smoothstep(0.28,0.8,drag*0.5+tooth*0.5);
-		alpha = strength.x * (band(edge,2.4+age*3.0)*(0.24+0.71*ink)
-			+ band(edge+4.0,6.7)*0.32*ink);
-		alpha += strength.y * band(d.y + 2.0*tooth,5.0)*0.27*ink;
+		float angle = atan(point.y,point.x);
+		float arc = angle*max(r,18.0);
+		float fibre = cloud(vec2(arc*0.095,r*0.58));
+		float edge = d.x+(drag-0.5)*8.0+(fibre-0.5)*2.4;
+		float pressure = drag*0.48+fibre*0.38+tooth*0.14;
+		float ink = smoothstep(0.27,0.78,pressure);
+		float core = (2.0+age*3.0)*(0.82+0.36*drag);
+		float trail = 6.2+age*2.0;
+		alpha = strength.x * (band(edge,core)*(0.20+0.73*ink)
+			+ band(edge+3.8,trail)*0.29*ink);
+		alpha += strength.y * band(d.y+2.0*tooth,trail*0.76)*0.25*(0.18+0.82*ink);
 	}
 	COLOR = vec4(1.0,1.0,1.0,alpha);
 }
